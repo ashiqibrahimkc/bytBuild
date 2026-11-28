@@ -24,7 +24,9 @@ import {
   Trash2,
   AlertTriangle,
   FileCheck,
+  FileSpreadsheet,
 } from "lucide-react";
+import { exportToExcel } from "@/lib/excelExport";
 import { Worker, WorkerCompensationType, PaymentMode } from "@/lib/types";
 import { useConstruction } from "@/lib/store";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -497,6 +499,55 @@ export default function WorkersPage() {
     setTimeout(() => {
       document.title = originalTitle;
     }, 1000);
+  };
+
+  const handleExportExcel = () => {
+    if (!currentWorker) return;
+    const todayStr = new Date().toISOString().split("T")[0];
+    const periodBalance = periodEarned - periodPaid;
+
+    exportToExcel({
+      fileName: `${currentWorker.name.replace(/\s+/g, "_")}_Wage_Statement_${todayStr}`,
+      sheetName: "Wage Statement",
+      companyName: "MK BUILDERS",
+      reportTitle: `WORKER WAGE & ATTENDANCE STATEMENT: ${currentWorker.name.toUpperCase()}`,
+      reportSubtitle: `Trade: ${currentWorker.trade} • Daily Rate: ₹${currentWorker.defaultDailyWage} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Total Wages Earned (+)", value: formatCurrency(periodEarned) },
+        { label: "Total Wages Disbursed (-)", value: formatCurrency(periodPaid) },
+        { label: "Net Period Balance", value: formatCurrency(periodBalance) },
+      ],
+      columns: [
+        { header: "Date", align: "center" },
+        { header: "Type / Activity", align: "left" },
+        { header: "Site Assigned", align: "left" },
+        { header: "Voucher / Ref #", align: "center" },
+        { header: "Notes / Description", align: "left" },
+        { header: "Wages Earned (+)", align: "right", isNumeric: true },
+        { header: "Wages Paid (-)", align: "right", isNumeric: true },
+        { header: "Balance (₹)", align: "right", isNumeric: true },
+      ],
+      rows: filteredStatement.map((item) => [
+        formatDate(item.date),
+        item.type === "EARNED" ? "Daily Attendance Wage" : "Wage Settlement / Cash Paid",
+        item.siteName || "-",
+        item.voucherNo || "-",
+        item.notes || "-",
+        item.creditEarned > 0 ? item.creditEarned : "",
+        item.debitPaid > 0 ? item.debitPaid : "",
+        item.runningBalance,
+      ]),
+      totalsRow: [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        periodEarned,
+        periodPaid,
+        periodBalance,
+      ],
+    });
   };
 
   if (isDbLoading) {
@@ -1119,6 +1170,15 @@ export default function WorkersPage() {
                 >
                   <Trash2 className="h-3.5 w-3.5 mr-1.5" />
                   Delete Worker
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportExcel}
+                  className="text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 font-semibold"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
+                  Excel Report
                 </Button>
                 <Button variant="outline" size="sm" onClick={handlePrintStatement}>
                   <Printer className="h-3.5 w-3.5 mr-1.5" />

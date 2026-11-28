@@ -19,6 +19,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Pagination } from "@/components/ui/pagination";
 import { AuditLogsSkeleton } from "@/components/ui/page-skeletons";
+import { exportToExcel } from "@/lib/excelExport";
 
 export default function AuditLogsPage() {
   const { auditLogs, canAccessPage, role, isDbLoading, companyName } = useConstruction();
@@ -107,6 +108,34 @@ export default function AuditLogsPage() {
     setCurrentPage(1);
   };
 
+  const handleExportExcel = () => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    exportToExcel({
+      fileName: `Security_Audit_Sheet_${todayStr}`,
+      sheetName: "Audit Logs",
+      companyName: companyName || "MK BUILDERS",
+      reportTitle: "OFFICIAL SYSTEM SECURITY AUDIT & COMPLIANCE SHEET",
+      reportSubtitle: `Filter Search: ${searchTerm || "All Activity"} • Action: ${actionFilter || "All"} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Total Tracked Events", value: filteredLogs.length },
+      ],
+      columns: [
+        { header: "Timestamp", align: "center" },
+        { header: "User / Identity", align: "left" },
+        { header: "Action Taken", align: "left" },
+        { header: "Target Entity", align: "left" },
+        { header: "Audit Details", align: "left" },
+      ],
+      rows: filteredLogs.map((l) => [
+        formatDate(l.createdAt),
+        `${l.actorName} (${l.actorRole})`,
+        l.action,
+        l.entity,
+        l.details || "-",
+      ]),
+    });
+  };
+
   return (
     <div className="space-y-4">
       {/* ── Page Header ───────────────────────────────────────────────────── */}
@@ -133,6 +162,15 @@ export default function AuditLogsPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportExcel}
+            className="h-8.5 px-3 text-xs text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 shadow-2xs cursor-pointer font-semibold"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
+            Excel Report
+          </Button>
           <Button
             variant="outline"
             size="sm"

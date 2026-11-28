@@ -22,7 +22,9 @@ import {
   Trash2,
   AlertTriangle,
   Printer,
+  FileSpreadsheet,
 } from "lucide-react";
+import { exportToExcel } from "@/lib/excelExport";
 import { Vendor, VendorPurchase, VendorPayment, PaymentMode } from "@/lib/types";
 import { useConstruction } from "@/lib/store";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -475,6 +477,54 @@ export default function VendorsPage() {
     setTimeout(() => {
       document.title = originalTitle;
     }, 1000);
+  };
+
+  const handleExportExcel = () => {
+    if (!currentVendor) return;
+    const todayStr = new Date().toISOString().split("T")[0];
+    const totalBilled = vendorStats?.totalPurchased || 0;
+    const totalPaid = vendorStats?.totalPaid || 0;
+    const balanceOwed = vendorStats?.outstandingBalance || 0;
+
+    exportToExcel({
+      fileName: `${currentVendor.name.replace(/\s+/g, "_")}_Vendor_Statement_${todayStr}`,
+      sheetName: "Vendor Statement",
+      companyName: "MK BUILDERS",
+      reportTitle: `VENDOR ACCOUNT STATEMENT: ${currentVendor.name.toUpperCase()}`,
+      reportSubtitle: `Supply Category: ${currentVendor.tradeCategory || "Vendor"} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Total Billed (+)", value: formatCurrency(totalBilled) },
+        { label: "Total Paid (-)", value: formatCurrency(totalPaid) },
+        { label: "Balance Owed", value: formatCurrency(balanceOwed) },
+      ],
+      columns: [
+        { header: "Date", align: "center" },
+        { header: "Site Project / Particulars", align: "left" },
+        { header: "Client / Payment Mode", align: "left" },
+        { header: "Voucher / Ref #", align: "center" },
+        { header: "Bill Amount (+)", align: "right", isNumeric: true },
+        { header: "Paid Amount (-)", align: "right", isNumeric: true },
+        { header: "Balance (₹)", align: "right", isNumeric: true },
+      ],
+      rows: unifiedVendorLedger.map((item) => [
+        formatDate(item.date),
+        item.siteName,
+        item.clientOrMode,
+        item.voucherNo,
+        item.billAmount > 0 ? item.billAmount : "",
+        item.paidAmount > 0 ? item.paidAmount : "",
+        item.balance,
+      ]),
+      totalsRow: [
+        "TOTALS",
+        "",
+        "",
+        "",
+        totalBilled,
+        totalPaid,
+        balanceOwed,
+      ],
+    });
   };
 
   // Site-wise breakdown for selected vendor
@@ -1049,6 +1099,15 @@ export default function VendorsPage() {
                   >
                     <Trash2 className="h-3.5 w-3.5 mr-1.5" />
                     Delete Vendor
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={handleExportExcel}
+                    className="text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 font-semibold"
+                  >
+                    <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
+                    Excel Report
                   </Button>
                   <Button
                     variant="outline"

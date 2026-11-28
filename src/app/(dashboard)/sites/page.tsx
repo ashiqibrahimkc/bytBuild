@@ -24,7 +24,9 @@ import {
   Pencil,
   Trash2,
   AlertTriangle,
+  FileSpreadsheet,
 } from "lucide-react";
+import { exportToExcel } from "@/lib/excelExport";
 import { Site, SiteStatus, PaymentMode, ExpenseCategory } from "@/lib/types";
 import { useConstruction } from "@/lib/store";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -681,6 +683,61 @@ export default function SitesPage() {
     }, 1000);
   };
 
+  const handleExportExcel = () => {
+    if (!currentSite) return;
+    const todayStr = new Date().toISOString().split("T")[0];
+    const netMargin = periodInflows - periodExpenses;
+
+    let runBal = 0;
+    const rows = filteredStatementEntries.map((e) => {
+      runBal += e.isInflow ? e.amount : -e.amount;
+      return [
+        formatDate(e.date),
+        e.typeLabel,
+        e.title,
+        e.voucherNo || "-",
+        e.subtitle || "-",
+        !e.isInflow ? e.amount : "",
+        e.isInflow ? e.amount : "",
+        runBal,
+      ];
+    });
+
+    exportToExcel({
+      fileName: `${currentSite.name.replace(/\s+/g, "_")}_Site_Statement_${todayStr}`,
+      sheetName: "Site Statement",
+      companyName: "MK BUILDERS",
+      reportTitle: `PROJECT AUDITED FINANCIAL STATEMENT: ${currentSite.name.toUpperCase()}`,
+      reportSubtitle: `Client: ${currentSite.clientName} • Location: ${currentSite.location} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Total Client Receipts (+)", value: formatCurrency(periodInflows) },
+        { label: "Total Project Debits (-)", value: formatCurrency(periodExpenses) },
+        { label: "Net Margin Position", value: formatCurrency(netMargin) },
+      ],
+      columns: [
+        { header: "Date", align: "center" },
+        { header: "Type / Category", align: "left" },
+        { header: "Party / Particulars", align: "left" },
+        { header: "Voucher / Ref #", align: "center" },
+        { header: "Notes / Description", align: "left" },
+        { header: "Debit / Expense (-)", align: "right", isNumeric: true },
+        { header: "Credit / Inflow (+)", align: "right", isNumeric: true },
+        { header: "Net Running Balance (₹)", align: "right", isNumeric: true },
+      ],
+      rows,
+      totalsRow: [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        periodExpenses,
+        periodInflows,
+        netMargin,
+      ],
+    });
+  };
+
   // Reset pagination when site or filters change
   useEffect(() => {
     setStatementPage(1);
@@ -1199,6 +1256,15 @@ export default function SitesPage() {
                 >
                   <Trash2 className="h-3.5 w-3.5 mr-1.5" />
                   Delete Site
+                </Button>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleExportExcel}
+                  className="text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 font-semibold"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
+                  Excel Report
                 </Button>
                 <Button variant="outline" size="sm" onClick={handlePrintStatement}>
                   <Printer className="h-3.5 w-3.5 mr-1.5" />

@@ -11,6 +11,7 @@ import {
   FileText,
   Plus,
   Printer,
+  FileSpreadsheet,
   Calendar,
   Filter,
   Search,
@@ -28,6 +29,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/dialog";
 import { Pagination } from "@/components/ui/pagination";
+import { exportToExcel } from "@/lib/excelExport";
 import { ExpenseCategory, PaymentMode } from "@/lib/types";
 import { CompanyExpensesSkeleton } from "@/components/ui/page-skeletons";
 
@@ -305,6 +307,53 @@ export default function CompanyExpensesPage() {
     }
   }, [filteredExpenses.length, currentPage, pageSize]);
 
+  const handleExportExcel = () => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const periodTotal = filteredExpenses.reduce((sum, e) => sum + Number(e.amount || 0), 0);
+
+    exportToExcel({
+      fileName: `Company_Expenses_Register_${todayStr}`,
+      sheetName: "Company Expenses",
+      companyName: "MK BUILDERS",
+      reportTitle: "COMPANY OVERHEAD & EXPENSES REGISTER",
+      reportSubtitle: `Filter Period: ${datePreset || "All Time"} • Category: ${selectedCategory || "All"} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Total Overhead Expenses", value: formatCurrency(periodTotal) },
+        { label: "Total Vouchers Logged", value: filteredExpenses.length },
+      ],
+      columns: [
+        { header: "Date", align: "center" },
+        { header: "Voucher #", align: "center" },
+        { header: "Category", align: "left" },
+        { header: "Site / Allocation", align: "left" },
+        { header: "Payment Mode", align: "center" },
+        { header: "Purpose & Notes", align: "left" },
+        { header: "Amount (₹)", align: "right", isNumeric: true },
+      ],
+      rows: filteredExpenses.map((e) => {
+        const site = sites.find((s) => s.id === e.siteId);
+        return [
+          formatDate(e.expenseDate),
+          e.voucherNo || "-",
+          e.category.replace(/_/g, " "),
+          site ? site.name : "Company General HQ",
+          e.paymentMode,
+          e.notes || "-",
+          e.amount,
+        ];
+      }),
+      totalsRow: [
+        "TOTAL EXPENSES",
+        "",
+        "",
+        "",
+        "",
+        "",
+        periodTotal,
+      ],
+    });
+  };
+
   if (isDbLoading) {
     return <CompanyExpensesSkeleton />;
   }
@@ -328,6 +377,14 @@ export default function CompanyExpensesPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={handleExportExcel}
+            className="border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50 text-xs sm:text-sm font-semibold shadow-2xs"
+          >
+            <FileSpreadsheet className="h-4 w-4 mr-1.5 text-emerald-600" />
+            Excel Report
+          </Button>
           <Button
             variant="outline"
             onClick={() => window.print()}

@@ -24,8 +24,10 @@ import {
   Landmark,
   Banknote,
   Printer,
+  FileSpreadsheet,
   HardHat,
 } from "lucide-react";
+import { exportToExcel } from "@/lib/excelExport";
 import { useConstruction } from "@/lib/store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -179,6 +181,60 @@ export default function CashFlowPage() {
     return <CashFlowSkeleton />;
   }
 
+  const handleExportExcel = () => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const periodInflow = filteredMovements
+      .filter((m) => m.direction === "INFLOW")
+      .reduce((sum, m) => sum + m.amount, 0);
+    const periodOutflow = filteredMovements
+      .filter((m) => m.direction === "OUTFLOW")
+      .reduce((sum, m) => sum + m.amount, 0);
+    const periodNet = periodInflow - periodOutflow;
+
+    exportToExcel({
+      fileName: `Company_Cash_Book_${todayStr}`,
+      sheetName: "Cash Book",
+      companyName: "MK BUILDERS",
+      reportTitle: "COMPANY CASH FLOW BOOK (CASH IN HAND & LEDGER)",
+      reportSubtitle: `Filter Period: ${datePreset || "All Time"} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Total Inflows (+)", value: formatCurrency(periodInflow) },
+        { label: "Total Outflows (-)", value: formatCurrency(periodOutflow) },
+        { label: "Net Period Movement", value: formatCurrency(periodNet) },
+      ],
+      columns: [
+        { header: "Date", align: "center" },
+        { header: "Movement", align: "center" },
+        { header: "Category", align: "left" },
+        { header: "Site / Project", align: "left" },
+        { header: "Payment Mode & Ref", align: "left" },
+        { header: "Purpose & Notes", align: "left" },
+        { header: "Inflow (+)", align: "right", isNumeric: true },
+        { header: "Outflow (-)", align: "right", isNumeric: true },
+      ],
+      rows: filteredMovements.map((m) => [
+        formatDate(m.date),
+        m.direction,
+        m.category,
+        m.site,
+        `${m.mode}${m.refNo && m.refNo !== "-" ? ` (#${m.refNo})` : ""}`,
+        m.notes || m.party || "-",
+        m.direction === "INFLOW" ? m.amount : "",
+        m.direction === "OUTFLOW" ? m.amount : "",
+      ]),
+      totalsRow: [
+        "TOTALS",
+        "",
+        "",
+        "",
+        "",
+        "",
+        periodInflow,
+        periodOutflow,
+      ],
+    });
+  };
+
   return (
     <div className="space-y-6 max-w-full overflow-x-hidden">
       {/* ── Top Overview & Overhead (Hidden when printing cash movement ledger) ── */}
@@ -196,6 +252,14 @@ export default function CashFlowPage() {
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             <div className="grid grid-cols-2 sm:flex items-center gap-2 w-full sm:w-auto">
+              <Button
+                variant="outline"
+                onClick={handleExportExcel}
+                className="border-emerald-300 text-emerald-700 bg-white hover:bg-emerald-50 text-xs sm:text-sm h-9 justify-center cursor-pointer font-semibold shadow-2xs"
+              >
+                <FileSpreadsheet className="h-3.5 w-3.5 sm:h-4 sm:w-4 mr-1.5 shrink-0 text-emerald-600" />
+                <span className="truncate">Excel Report</span>
+              </Button>
               <Button
                 variant="outline"
                 onClick={() => window.print()}

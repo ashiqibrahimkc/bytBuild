@@ -19,7 +19,9 @@ import {
   CheckCircle2,
   RotateCcw,
   Filter,
+  FileSpreadsheet,
 } from "lucide-react";
+import { exportToExcel } from "@/lib/excelExport";
 import { useConstruction } from "@/lib/store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Card, CardContent } from "@/components/ui/card";
@@ -695,6 +697,189 @@ export default function ReportsPage() {
     }
   }, [activeDataset.length, currentPage, pageSize]);
 
+  const handleExportExcel = () => {
+    const todayStr = new Date().toISOString().split("T")[0];
+    const periodStr = `${startDate || "All Time"} to ${endDate || "Present"}`;
+
+    if (activeReport === "SITE_STATEMENT") {
+      const siteObj = sites.find((s) => s.id === selectedSiteId);
+      const siteName = siteObj ? siteObj.name : "All Sites (Consolidated)";
+      exportToExcel({
+        fileName: `Client_Statement_${siteName.replace(/\s+/g, "_")}_${todayStr}`,
+        sheetName: "Client Statement",
+        companyName: "MK BUILDERS",
+        reportTitle: `CLIENT BILLING STATEMENT: ${siteName.toUpperCase()}`,
+        reportSubtitle: `Period: ${periodStr} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+        summaryCards: [
+          { label: "Total Debit / Cost (-)", value: formatCurrency(summaryTotals.totalDebit) },
+          { label: "Total Credit / Inflow (+)", value: formatCurrency(summaryTotals.totalCredit) },
+          { label: "Net Margin", value: formatCurrency(summaryTotals.netBalance) },
+        ],
+        columns: [
+          { header: "Date", align: "center" },
+          { header: "Particulars / Party", align: "left" },
+          { header: "Voucher / Ref", align: "center" },
+          { header: "Description / Notes", align: "left" },
+          { header: "Debit / Cost (-)", align: "right", isNumeric: true },
+          { header: "Credit / Inflow (+)", align: "right", isNumeric: true },
+          { header: "Net Margin (₹)", align: "right", isNumeric: true },
+        ],
+        rows: activeDataset.map((item) => [
+          formatDate(item.date),
+          item.party || item.site || "-",
+          item.voucher || "-",
+          item.description || "-",
+          item.debit > 0 ? item.debit : "",
+          item.credit > 0 ? item.credit : "",
+          item.netBalance,
+        ]),
+        totalsRow: [
+          "TOTALS",
+          "",
+          "",
+          "",
+          summaryTotals.totalDebit,
+          summaryTotals.totalCredit,
+          summaryTotals.netBalance,
+        ],
+      });
+    } else if (activeReport === "VENDOR_LEDGER") {
+      const vObj = vendors.find((v) => v.id === selectedVendorId);
+      const vName = vObj ? vObj.name : "All Vendors (Consolidated)";
+      exportToExcel({
+        fileName: `Vendor_Payables_${vName.replace(/\s+/g, "_")}_${todayStr}`,
+        sheetName: "Vendor Payables",
+        companyName: "MK BUILDERS",
+        reportTitle: `VENDOR PAYABLES STATEMENT: ${vName.toUpperCase()}`,
+        reportSubtitle: `Category: ${vObj?.tradeCategory || "All Vendors"} • Period: ${periodStr}`,
+        summaryCards: [
+          { label: "Total Billed (+)", value: formatCurrency(summaryTotals.totalCredit) },
+          { label: "Total Paid (-)", value: formatCurrency(summaryTotals.totalDebit) },
+          { label: "Balance Owed", value: formatCurrency(summaryTotals.netBalance) },
+        ],
+        columns: [
+          { header: "Date", align: "center" },
+          { header: "Site Project / Particulars", align: "left" },
+          { header: "Client / Payment Mode", align: "left" },
+          { header: "Voucher / Ref #", align: "center" },
+          { header: "Bill Amount (+)", align: "right", isNumeric: true },
+          { header: "Paid Amount (-)", align: "right", isNumeric: true },
+          { header: "Balance (₹)", align: "right", isNumeric: true },
+        ],
+        rows: activeDataset.map((item) => [
+          formatDate(item.date),
+          item.type === "PAYMENT" || item.type === "PAYMENT_SETTLEMENT"
+            ? (item.site || "General Vendor Settlement")
+            : (item.site || item.particulars || "-"),
+          item.type === "PAYMENT" || item.type === "PAYMENT_SETTLEMENT"
+            ? `Paid via ${item.paymentMode || "CASH"}`
+            : (item.client || "-"),
+          item.voucher || "-",
+          (item.billedCredit || item.billAmount) > 0 ? (item.billedCredit || item.billAmount) : "",
+          (item.paidDebit || item.paidAmount) > 0 ? (item.paidDebit || item.paidAmount) : "",
+          item.balance !== undefined ? item.balance : item.netBalance,
+        ]),
+        totalsRow: [
+          "TOTALS",
+          "",
+          "",
+          "",
+          summaryTotals.totalCredit,
+          summaryTotals.totalDebit,
+          summaryTotals.netBalance,
+        ],
+      });
+    } else if (activeReport === "WORKER_PAYROLL") {
+      const wObj = workers.find((w) => w.id === selectedWorkerId);
+      const wName = wObj ? wObj.name : "All Workers (Consolidated)";
+      exportToExcel({
+        fileName: `Wage_Register_${wName.replace(/\s+/g, "_")}_${todayStr}`,
+        sheetName: "Wage Register",
+        companyName: "MK BUILDERS",
+        reportTitle: `WORKER DAILY WAGE & DISBURSEMENT REGISTER: ${wName.toUpperCase()}`,
+        reportSubtitle: `Trade: ${wObj?.trade || "All Workers"} • Period: ${periodStr}`,
+        summaryCards: [
+          { label: "Wages Earned (+)", value: formatCurrency(summaryTotals.totalCredit) },
+          { label: "Wages Paid (-)", value: formatCurrency(summaryTotals.totalDebit) },
+          { label: "Unpaid Balance", value: formatCurrency(summaryTotals.netBalance) },
+        ],
+        columns: [
+          { header: "Date", align: "center" },
+          { header: "Worker / Particulars", align: "left" },
+          { header: "Site Assigned", align: "left" },
+          { header: "Voucher / Ref #", align: "center" },
+          { header: "Notes", align: "left" },
+          { header: "Wages Earned (+)", align: "right", isNumeric: true },
+          { header: "Wages Paid (-)", align: "right", isNumeric: true },
+          { header: "Balance (₹)", align: "right", isNumeric: true },
+        ],
+        rows: activeDataset.map((item) => [
+          formatDate(item.date),
+          item.worker || item.party || "-",
+          item.site || "-",
+          item.voucher || "-",
+          item.description || item.notes || "-",
+          (item.earnedCredit || item.earnedAmount) > 0 ? (item.earnedCredit || item.earnedAmount) : "",
+          (item.paidDebit || item.paidAmount) > 0 ? (item.paidDebit || item.paidAmount) : "",
+          item.balance !== undefined ? item.balance : item.netBalance,
+        ]),
+        totalsRow: [
+          "TOTALS",
+          "",
+          "",
+          "",
+          "",
+          summaryTotals.totalCredit,
+          summaryTotals.totalDebit,
+          summaryTotals.netBalance,
+        ],
+      });
+    } else {
+      exportToExcel({
+        fileName: `Cash_Flow_Ledger_${todayStr}`,
+        sheetName: "Cash Flow",
+        companyName: "MK BUILDERS",
+        reportTitle: "COMPANY CASH FLOW LEDGER",
+        reportSubtitle: `Period: ${periodStr} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+        summaryCards: [
+          { label: "Total Cash Inflow (+)", value: formatCurrency(summaryTotals.totalCredit) },
+          { label: "Total Cash Outflow (-)", value: formatCurrency(summaryTotals.totalDebit) },
+          { label: "Net Cash Position", value: formatCurrency(summaryTotals.netBalance) },
+        ],
+        columns: [
+          { header: "Date", align: "center" },
+          { header: "Category", align: "left" },
+          { header: "Party / Particulars", align: "left" },
+          { header: "Site Allocation", align: "left" },
+          { header: "Voucher / Ref #", align: "center" },
+          { header: "Cash Inflow (+)", align: "right", isNumeric: true },
+          { header: "Cash Outflow (-)", align: "right", isNumeric: true },
+          { header: "Net Running Cash (₹)", align: "right", isNumeric: true },
+        ],
+        rows: activeDataset.map((item) => [
+          formatDate(item.date),
+          item.category || "-",
+          item.party || "-",
+          item.site || "-",
+          item.voucher || "-",
+          item.inflow > 0 ? item.inflow : "",
+          item.outflow > 0 ? item.outflow : "",
+          item.netCash || item.netBalance || 0,
+        ]),
+        totalsRow: [
+          "TOTALS",
+          "",
+          "",
+          "",
+          "",
+          summaryTotals.totalCredit,
+          summaryTotals.totalDebit,
+          summaryTotals.netBalance,
+        ],
+      });
+    }
+  };
+
   if (isDbLoading) {
     return <ReportsSkeleton />;
   }
@@ -720,6 +905,15 @@ export default function ReportsPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleExportExcel}
+            className="h-8.5 px-3 text-xs text-emerald-700 bg-white border-emerald-300 hover:bg-emerald-50 hover:text-emerald-800 shadow-2xs cursor-pointer font-semibold"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5 mr-1.5 text-emerald-600" />
+            Excel Report
+          </Button>
           <Button
             variant="outline"
             size="sm"

@@ -33,6 +33,7 @@ import {
 import { useConstruction } from "@/lib/store";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { exportToExcel } from "@/lib/excelExport";
 import { Input } from "@/components/ui/input";
 import {
   Card,
@@ -315,6 +316,41 @@ function SalarySlipsContent() {
   // Print Action
   const handlePrint = () => {
     window.print();
+  };
+
+  const handleExportExcel = () => {
+    if (!viewingSlip) return;
+    const totalDeductions = (viewingSlip.advanceDeductions || 0) + (viewingSlip.otherDeductions || 0);
+
+    exportToExcel({
+      fileName: `Salary_Slip_${viewingSlip.slipNumber}_${viewingSlip.workerName.replace(/\s+/g, "_")}`,
+      sheetName: "Salary Slip",
+      companyName: companyName || "MK BUILDERS",
+      reportTitle: `OFFICIAL SALARY SLIP: ${viewingSlip.workerName.toUpperCase()}`,
+      reportSubtitle: `Slip #${viewingSlip.slipNumber} • Month: ${viewingSlip.monthLabel} • Generated: ${new Date().toLocaleDateString("en-IN")}`,
+      summaryCards: [
+        { label: "Base Salary", value: formatCurrency(viewingSlip.baseSalary) },
+        { label: "Total Deductions / Advances", value: formatCurrency(totalDeductions) },
+        { label: "Net Payable Salary", value: formatCurrency(viewingSlip.netPayableAmount) },
+      ],
+      columns: [
+        { header: "Component / Description", align: "left" },
+        { header: "Units / Period", align: "center" },
+        { header: "Rate / Particulars", align: "left" },
+        { header: "Amount (₹)", align: "right", isNumeric: true },
+      ],
+      rows: [
+        ["Monthly Base Salary", "1 Month", `Trade: ${viewingSlip.workerTrade}`, viewingSlip.baseSalary],
+        ["Salary Advance Deduction", "-", "Cash Advance Deduction (-)", -Math.abs(viewingSlip.advanceDeductions || 0)],
+        ...(viewingSlip.otherDeductions ? [["Other Deductions", "-", "Deduction (-)", -Math.abs(viewingSlip.otherDeductions)]] : []),
+      ],
+      totalsRow: [
+        "NET SALARY PAYABLE",
+        "",
+        `Payment Mode: ${viewingSlip.paymentMode}`,
+        viewingSlip.netPayableAmount,
+      ],
+    });
   };
 
   if (!hasAccess) {
@@ -994,6 +1030,15 @@ function SalarySlipsContent() {
                 </div>
               </div>
               <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleExportExcel}
+                  className="border-emerald-500 bg-emerald-950/40 text-emerald-300 hover:bg-emerald-900/60 font-bold text-xs gap-1.5 shadow-sm h-8"
+                >
+                  <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-400" />
+                  Excel Slip
+                </Button>
                 <Button
                   size="sm"
                   onClick={handlePrint}
