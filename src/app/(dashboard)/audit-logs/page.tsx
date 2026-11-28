@@ -429,7 +429,9 @@ export default function AuditLogsPage() {
                 <td colSpan={5} className="py-6 text-center text-slate-400 italic">No events found matching current criteria.</td>
               </tr>
             ) : (
-              filteredLogs.map((log) => (
+              [...filteredLogs]
+                .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime())
+                .map((log) => (
                 <tr key={log.id} className="break-inside-avoid border-b border-slate-200 text-slate-900">
                   <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-slate-600">{log.createdAt}</td>
                   <td className="py-2 px-3 whitespace-nowrap font-mono font-bold text-[10px]">{log.action.replace(/_/g, " ")}</td>

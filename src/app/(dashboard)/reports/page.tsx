@@ -1637,7 +1637,8 @@ export default function ReportsPage() {
                 </td>
               </tr>
             ) : (
-              activeDataset.map((item: any) => {
+              <>
+                {activeDataset.map((item: any) => {
                 if (isVendorView) {
                   const isPayment = item.type === "PAYMENT_SETTLEMENT" || item.type === "PAYMENT" || (item.paidAmount || 0) > 0;
                   return (
@@ -1752,16 +1753,12 @@ export default function ReportsPage() {
                     </td>
                   </tr>
                 );
-              })
-            )}
-          </tbody>
+              })}
 
-          {/* Table Totals Footer Row */}
-          {activeDataset.length > 0 && (
-            <tfoot>
+              {/* ── Table Totals: Printed ONLY at the end of the statement on the LAST PAGE ── */}
               {isVendorView ? (
                 <>
-                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300 break-inside-avoid">
                     <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Material Billed:
                     </td>
@@ -1770,7 +1767,7 @@ export default function ReportsPage() {
                     </td>
                     <td colSpan={2} />
                   </tr>
-                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200 break-inside-avoid">
                     <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Payments Disbursed:
                     </td>
@@ -1780,7 +1777,7 @@ export default function ReportsPage() {
                     </td>
                     <td />
                   </tr>
-                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400 break-inside-avoid">
                     <td colSpan={6} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
                       Remaining Balance Owed:
                     </td>
@@ -1791,7 +1788,7 @@ export default function ReportsPage() {
                 </>
               ) : isWorkerView ? (
                 <>
-                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300 break-inside-avoid">
                     <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Wage Earned:
                     </td>
@@ -1800,7 +1797,7 @@ export default function ReportsPage() {
                     </td>
                     <td colSpan={2} />
                   </tr>
-                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200 break-inside-avoid">
                     <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Wage Disbursed:
                     </td>
@@ -1810,7 +1807,7 @@ export default function ReportsPage() {
                     </td>
                     <td />
                   </tr>
-                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400 break-inside-avoid">
                     <td colSpan={6} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
                       Net Unpaid Balance:
                     </td>
@@ -1821,7 +1818,7 @@ export default function ReportsPage() {
                 </>
               ) : activeReport === "SITE_STATEMENT" ? (
                 <>
-                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300 break-inside-avoid">
                     <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Site Debits / Expenses:
                     </td>
@@ -1830,7 +1827,7 @@ export default function ReportsPage() {
                     </td>
                     <td colSpan={2} />
                   </tr>
-                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200 break-inside-avoid">
                     <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Client Credits / Inflows:
                     </td>
@@ -1840,7 +1837,7 @@ export default function ReportsPage() {
                     </td>
                     <td />
                   </tr>
-                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400 break-inside-avoid">
                     <td colSpan={6} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
                       Net Statement Margin:
                     </td>
@@ -1851,7 +1848,7 @@ export default function ReportsPage() {
                 </>
               ) : (
                 <>
-                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300 break-inside-avoid">
                     <td colSpan={5} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Cash Inflows:
                     </td>
@@ -1860,7 +1857,7 @@ export default function ReportsPage() {
                     </td>
                     <td colSpan={2} />
                   </tr>
-                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200 break-inside-avoid">
                     <td colSpan={5} className="py-2 px-3 text-right font-bold text-slate-700">
                       Total Cash Outflows:
                     </td>
@@ -1870,7 +1867,7 @@ export default function ReportsPage() {
                     </td>
                     <td />
                   </tr>
-                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400 break-inside-avoid">
                     <td colSpan={7} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
                       Net Cash In Hand:
                     </td>
@@ -1880,9 +1877,10 @@ export default function ReportsPage() {
                   </tr>
                 </>
               )}
-            </tfoot>
+            </>
           )}
-        </table>
+        </tbody>
+      </table>
       </div>
     </div>
   );

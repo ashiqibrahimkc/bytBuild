@@ -282,7 +282,7 @@ export default function CompanyExpensesPage() {
       }
 
       return true;
-    });
+    }).sort((a, b) => new Date(a.expenseDate).getTime() - new Date(b.expenseDate).getTime());
   }, [companyExpenses, selectedCategory, startDate, endDate, searchTerm, sites]);
 
   // Paginated records

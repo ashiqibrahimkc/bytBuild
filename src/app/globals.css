@@ -158,6 +158,11 @@ input[type="number"] {
     display: table-header-group !important;
   }
 
+  /* Prevent browser from repeating table footers across every printed page */
+  tfoot {
+    display: table-row-group !important;
+  }
+
   tr {
     page-break-inside: avoid !important;
     page-break-after: auto !important;

@@ -158,7 +158,7 @@ export default function CashFlowPage() {
       amount: exp.amount,
       mode: exp.paymentMode,
     })),
-  ].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  ].sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
 
   const filteredMovements = cashMovements.filter((m) => {
     if (startDate && new Date(m.date) < new Date(startDate)) return false;

@@ -455,12 +455,12 @@ export default function SitesPage() {
       });
     }
 
-    // Sort DATE-WISE: LATEST IN FIRST (descending date)
+    // Sort DATE-WISE: Chronological ASCENDING (Nov 1, Nov 2, Nov 3...)
     entries.sort((a, b) => {
-      const cmp = b.date.localeCompare(a.date);
+      const cmp = a.date.localeCompare(b.date);
       if (cmp !== 0) return cmp;
-      if (b.rawCreatedAt && a.rawCreatedAt) {
-        return b.rawCreatedAt.localeCompare(a.rawCreatedAt);
+      if (a.rawCreatedAt && b.rawCreatedAt) {
+        return a.rawCreatedAt.localeCompare(b.rawCreatedAt);
       }
       return 0;
     });
