@@ -414,6 +414,22 @@ export default function CashFlowPage() {
             </div>
           </div>
 
+          {/* Standard Entity Info Card Box */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-3 mt-3 text-xs font-mono">
+            <div>
+              <span className="text-slate-500 text-[10px] uppercase font-bold block">Account Book:</span>
+              <span className="font-bold text-slate-950 text-sm">Treasury Cash Book &amp; Movements</span>
+            </div>
+            <div>
+              <span className="text-slate-500 text-[10px] uppercase font-bold block">Accounting Division:</span>
+              <span className="font-bold text-slate-950 text-sm">Multi-Site Liquid Liquidity</span>
+            </div>
+            <div>
+              <span className="text-slate-500 text-[10px] uppercase font-bold block">Verified Currency:</span>
+              <span className="font-semibold text-slate-800 text-sm">INR (Indian Rupee ₹)</span>
+            </div>
+          </div>
+
           <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-200 text-center font-mono">
             <div className="bg-white rounded p-2 border border-slate-200">
               <span className="text-[10px] text-slate-400 uppercase block">Total Cash Inflows</span>

@@ -21,13 +21,24 @@ import { Pagination } from "@/components/ui/pagination";
 import { AuditLogsSkeleton } from "@/components/ui/page-skeletons";
 
 export default function AuditLogsPage() {
-  const { auditLogs, canAccessPage, role, isDbLoading } = useConstruction();
+  const { auditLogs, canAccessPage, role, isDbLoading, companyName } = useConstruction();
   const [searchTerm, setSearchTerm] = useState("");
   const [actionFilter, setActionFilter] = useState("ALL");
   const [roleFilter, setRoleFilter] = useState("ALL");
 
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(5);
+  const [generatedDate, setGeneratedDate] = useState("");
+
+  React.useEffect(() => {
+    setGeneratedDate(
+      new Date().toLocaleDateString("en-IN", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+      })
+    );
+  }, []);
 
   if (isDbLoading) {
     return <AuditLogsSkeleton />;
@@ -99,7 +110,7 @@ export default function AuditLogsPage() {
   return (
     <div className="space-y-4">
       {/* ── Page Header ───────────────────────────────────────────────────── */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4 print:hidden">
         <div>
           <div className="flex items-center gap-2.5">
             <div className="rounded-lg bg-amber-500 text-slate-950 p-2 shadow-xs">
@@ -135,7 +146,7 @@ export default function AuditLogsPage() {
       </div>
 
       {/* ── Modern Compact KPI Tiles ─────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 print:hidden">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase font-mono">Total Tracked Events</span>
@@ -199,7 +210,7 @@ export default function AuditLogsPage() {
       </div>
 
       {/* ── Unified Audit Trail Card ─────────────────────────────────────── */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden">
+      <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:hidden">
         {/* Card Header & Integrated Toolbar */}
         <div className="p-3.5 sm:p-4 border-b border-slate-200 bg-slate-50/70 space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -345,6 +356,91 @@ export default function AuditLogsPage() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* ── Official Printable Audit Sheet (Model UI from media_1795848091108_324a1694.jpg) ───── */}
+      <div className="hidden print:block space-y-4">
+        <div className="p-4 border-b-2 border-slate-900 pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-black uppercase tracking-tight text-slate-950">
+                {companyName || "MK BUILDERS"}
+              </h1>
+            </div>
+            <div className="text-right text-xs font-mono">
+              <p className="text-slate-700 font-semibold">Date: {generatedDate || "Official Record"}</p>
+            </div>
+          </div>
+
+          {/* Standard Info Box */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-3 mt-3 text-xs font-mono">
+            <div>
+              <span className="text-slate-500 text-[10px] uppercase font-bold block">Log Register:</span>
+              <span className="font-bold text-slate-950 text-sm">Security Audit Trail</span>
+            </div>
+            <div>
+              <span className="text-slate-500 text-[10px] uppercase font-bold block">Action Filter:</span>
+              <span className="font-bold text-slate-950 text-sm">{actionFilter === "ALL" ? "All System Actions" : actionFilter.replace(/_/g, " ")}</span>
+            </div>
+            <div>
+              <span className="text-slate-500 text-[10px] uppercase font-bold block">Actor Role:</span>
+              <span className="font-semibold text-slate-800 text-sm">{roleFilter === "ALL" ? "All User Roles" : roleFilter}</span>
+            </div>
+          </div>
+
+          {/* 3 Metric Summary Cards */}
+          <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-200 text-center font-mono">
+            <div className="bg-white rounded p-2 border border-slate-200">
+              <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Verified Events</span>
+              <span className="font-bold text-slate-900 text-sm">{filteredLogs.length} events</span>
+            </div>
+            <div className="bg-white rounded p-2 border border-slate-200">
+              <span className="text-[10px] text-slate-500 uppercase font-bold block">Financial Actions</span>
+              <span className="font-bold text-emerald-700 text-sm">
+                {filteredLogs.filter((l) => ["PURCHASE_MATERIAL", "PAY_VENDOR", "PAY_WORKER", "RECORD_INCOME", "RECORD_OVERHEAD"].includes(l.action)).length}
+              </span>
+            </div>
+            <div className="bg-white rounded p-2 border border-slate-200">
+              <span className="text-[10px] text-slate-500 uppercase font-bold block">Auth &amp; Access Changes</span>
+              <span className="font-bold text-blue-700 text-sm">
+                {filteredLogs.filter((l) => ["CREATE_USER", "DELETE_USER", "UPDATE_PERMISSIONS", "CREATE_ROLE"].includes(l.action)).length}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between py-1 font-mono text-xs font-bold text-slate-800">
+          <span>Security Audit Trail Log ({filteredLogs.length} Events)</span>
+        </div>
+
+        <table className="w-full text-left text-xs border border-slate-300">
+          <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
+            <tr>
+              <th className="py-2.5 px-3 font-bold">Timestamp</th>
+              <th className="py-2.5 px-3 font-bold">Action Type</th>
+              <th className="py-2.5 px-3 font-bold">User / Actor</th>
+              <th className="py-2.5 px-3 font-bold">Entity</th>
+              <th className="py-2.5 px-3 font-bold">Audit Details</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {filteredLogs.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="py-6 text-center text-slate-400 italic">No events found matching current criteria.</td>
+              </tr>
+            ) : (
+              filteredLogs.map((log) => (
+                <tr key={log.id} className="break-inside-avoid border-b border-slate-200 text-slate-900">
+                  <td className="py-2 px-3 whitespace-nowrap font-mono text-[11px] text-slate-600">{log.createdAt}</td>
+                  <td className="py-2 px-3 whitespace-nowrap font-mono font-bold text-[10px]">{log.action.replace(/_/g, " ")}</td>
+                  <td className="py-2 px-3 whitespace-nowrap text-xs font-bold">{log.actorName} ({log.actorRole})</td>
+                  <td className="py-2 px-3 whitespace-nowrap font-mono text-xs text-slate-700">{log.entity}</td>
+                  <td className="py-2 px-3 text-xs text-slate-800">{log.details}</td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
     </div>
   );

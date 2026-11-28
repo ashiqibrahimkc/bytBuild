@@ -567,16 +567,42 @@ export default function CompanyExpensesPage() {
           </div>
         </div>
 
-        <div className="mt-3 flex items-center justify-between text-xs font-mono bg-slate-50 p-2.5 rounded border border-slate-200">
-          <span>
-            Period: {startDate && endDate ? `${formatDate(startDate)} to ${formatDate(endDate)}` : datePreset === "ALL" ? "All Historical Records" : datePreset.replace("_", " ")}
-          </span>
-          <span>
-            Category: {selectedCategory === "ALL" ? "All Overhead Categories" : selectedCategory.replace("_", " ")}
-          </span>
-          <span className="font-bold text-slate-900">
-            Total Overhead: {formatCurrency(filteredExpenses.reduce((s, e) => s + Number(e.amount), 0))}
-          </span>
+        {/* Standard Info Box */}
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-3 mt-3 text-xs font-mono">
+          <div>
+            <span className="text-slate-500 text-[10px] uppercase font-bold block">Register Type:</span>
+            <span className="font-bold text-slate-950 text-sm">Company Operational Overhead</span>
+          </div>
+          <div>
+            <span className="text-slate-500 text-[10px] uppercase font-bold block">Active Category:</span>
+            <span className="font-bold text-slate-950 text-sm">
+              {selectedCategory === "ALL" ? "All Overhead Categories" : selectedCategory.replace(/_/g, " ")}
+            </span>
+          </div>
+          <div>
+            <span className="text-slate-500 text-[10px] uppercase font-bold block">Period Range:</span>
+            <span className="font-semibold text-slate-800 text-sm">
+              {startDate && endDate ? `${formatDate(startDate)} to ${formatDate(endDate)}` : datePreset === "ALL" ? "All Time" : datePreset.replace(/_/g, " ")}
+            </span>
+          </div>
+        </div>
+
+        {/* 3 Summary Metric Cards */}
+        <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-200 text-center font-mono">
+          <div className="bg-white rounded p-2 border border-slate-200">
+            <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Overhead Expenses</span>
+            <span className="font-bold text-rose-700 text-sm">
+              {formatCurrency(filteredExpenses.reduce((s, e) => s + Number(e.amount), 0))}
+            </span>
+          </div>
+          <div className="bg-white rounded p-2 border border-slate-200">
+            <span className="text-[10px] text-slate-500 uppercase font-bold block">Recorded Vouchers</span>
+            <span className="font-bold text-slate-900 text-sm">{filteredExpenses.length} entries</span>
+          </div>
+          <div className="bg-white rounded p-2 border border-slate-200">
+            <span className="text-[10px] text-slate-500 uppercase font-bold block">Disbursement Mode</span>
+            <span className="font-bold text-emerald-700 text-sm">Direct Cash Outflow</span>
+          </div>
         </div>
       </div>
 

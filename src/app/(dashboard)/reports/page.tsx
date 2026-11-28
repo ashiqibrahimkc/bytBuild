@@ -158,11 +158,47 @@ export default function ReportsPage() {
             id: p.id,
             date: p.purchaseDate,
             type: "MATERIAL_PURCHASE",
-            party: `${v?.name || "Vendor"} (${v?.tradeCategory || "Material"})${selectedSiteId === "ALL" && s ? ` • ${s.name}` : ""}`,
+            party: hasVendorFilter
+              ? (s?.name || "Site Purchase")
+              : `${v?.name || "Vendor"} (${v?.tradeCategory || "Material"})${selectedSiteId === "ALL" && s ? ` • ${s.name}` : ""}`,
             voucher: p.voucherNo,
             notes: p.notes,
-            debit: p.amount,
+            debit: hasVendorFilter ? 0 : p.amount,
+            credit: hasVendorFilter ? p.amount : 0,
+            billAmount: p.amount,
+            paidAmount: 0,
+            siteName: s?.name || "Site Purchase",
+            clientOrMode: s?.clientName ? `Client: ${s.clientName}` : "Client: Client",
+            paymentMode: "BILL",
+          });
+        });
+    }
+
+    // When Vendor filter is selected, ALSO include payments made to this vendor (Paid Cash / Settlements)
+    if (hasVendorFilter) {
+      vendorPayments
+        .filter((pm) => {
+          if (!isDateInRange(pm.paymentDate)) return false;
+          if (pm.vendorId !== selectedVendorId) return false;
+          if (selectedSiteId !== "ALL" && pm.siteId && pm.siteId !== selectedSiteId) return false;
+          return true;
+        })
+        .forEach((pm) => {
+          const s = sites.find((site) => site.id === pm.siteId);
+          list.push({
+            id: pm.id,
+            date: pm.paymentDate,
+            type: "PAYMENT_SETTLEMENT",
+            party: s?.name ? `${s.name} (Settlement)` : "General Vendor Settlement",
+            voucher: pm.voucherNo,
+            notes: pm.notes,
+            debit: pm.amount,
             credit: 0,
+            billAmount: 0,
+            paidAmount: pm.amount,
+            siteName: s?.name || "General Vendor Settlement",
+            clientOrMode: `Paid via ${pm.paymentMode || "CASH"}`,
+            paymentMode: pm.paymentMode || "CASH",
           });
         });
     }
@@ -182,11 +218,48 @@ export default function ReportsPage() {
             id: w.id,
             date: w.workDate,
             type: "LABOR_WAGE",
-            party: `${wk?.name || "Worker"} (${wk?.trade || "Labor"})${selectedSiteId === "ALL" && s ? ` • ${s.name}` : ""}`,
+            party: hasWorkerFilter
+              ? (wk?.name || "Worker")
+              : `${wk?.name || "Worker"} (${wk?.trade || "Labor"})${selectedSiteId === "ALL" && s ? ` • ${s.name}` : ""}`,
             voucher: undefined,
             notes: w.notes,
             debit: w.wageAmount,
             credit: 0,
+            earnedAmount: w.wageAmount,
+            paidAmount: 0,
+            siteName: s?.name || "Site",
+            workerName: wk?.name || "Worker",
+            trade: wk?.trade || "Labor",
+          });
+        });
+    }
+
+    // When Worker filter is selected, ALSO include wage payments made to this worker
+    if (hasWorkerFilter) {
+      workerPayments
+        .filter((wp) => {
+          if (!isDateInRange(wp.paymentDate)) return false;
+          if (wp.workerId !== selectedWorkerId) return false;
+          return true;
+        })
+        .forEach((wp) => {
+          const wk = workers.find((w) => w.id === wp.workerId);
+          list.push({
+            id: wp.id,
+            date: wp.paymentDate,
+            type: "WAGE_PAYMENT",
+            party: `Wage Disbursement (${wp.paymentMode || "CASH"})`,
+            voucher: wp.voucherNo,
+            notes: wp.notes,
+            debit: 0,
+            credit: wp.amount,
+            earnedAmount: 0,
+            paidAmount: wp.amount,
+            siteName: "Disbursement",
+            workerName: wk?.name || "Worker",
+            trade: wk?.trade || "Labor",
+            clientOrMode: `Paid via ${wp.paymentMode || "CASH"}`,
+            paymentMode: wp.paymentMode || "CASH",
           });
         });
     }
@@ -224,6 +297,7 @@ export default function ReportsPage() {
             notes: e.notes,
             debit: e.amount,
             credit: 0,
+            siteName: s?.name || "General HQ",
           });
         });
     }
@@ -243,6 +317,7 @@ export default function ReportsPage() {
             notes: i.notes,
             debit: 0,
             credit: i.amount,
+            siteName: s?.name || "Site",
           });
         });
     }
@@ -250,6 +325,14 @@ export default function ReportsPage() {
     list.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
     let runBal = 0;
     return list.map((item) => {
+      if (hasVendorFilter) {
+        runBal += (item.billAmount || 0) - (item.paidAmount || 0);
+        return { ...item, balance: runBal };
+      }
+      if (hasWorkerFilter) {
+        runBal += (item.earnedAmount || 0) - (item.paidAmount || 0);
+        return { ...item, balance: runBal };
+      }
       runBal += item.credit - item.debit;
       return { ...item, balance: runBal };
     });
@@ -259,7 +342,9 @@ export default function ReportsPage() {
     selectedWorkerId,
     selectedExpenseCategory,
     vendorPurchases,
+    vendorPayments,
     workerWorkLogs,
+    workerPayments,
     companyExpenses,
     siteIncomes,
     vendors,
@@ -293,11 +378,16 @@ export default function ReportsPage() {
           date: p.purchaseDate,
           party: v?.name || "Vendor",
           site: s?.name || "Site",
+          siteName: s?.name || "Site",
           type: "PURCHASE_BILL",
           voucher: p.voucherNo,
           notes: p.notes,
           billedCredit: p.amount,
           paidDebit: 0,
+          billAmount: p.amount,
+          paidAmount: 0,
+          clientOrMode: s?.clientName ? `Client: ${s.clientName}` : "Client: Client",
+          paymentMode: "BILL",
         });
       });
 
@@ -311,11 +401,16 @@ export default function ReportsPage() {
           date: p.paymentDate,
           party: v?.name || "Vendor",
           site: s?.name || "General Payment",
+          siteName: s?.name || "General Vendor Settlement",
           type: "PAYMENT_SETTLEMENT",
           voucher: p.voucherNo,
           notes: p.notes,
           billedCredit: 0,
           paidDebit: p.amount,
+          billAmount: 0,
+          paidAmount: p.amount,
+          clientOrMode: `Paid via ${p.paymentMode || "CASH"}`,
+          paymentMode: p.paymentMode || "CASH",
         });
       });
 
@@ -356,6 +451,8 @@ export default function ReportsPage() {
           voucher: "-",
           earnedCredit: w.wageAmount,
           paidDebit: 0,
+          earnedAmount: w.wageAmount,
+          paidAmount: 0,
         });
       });
 
@@ -374,6 +471,10 @@ export default function ReportsPage() {
           voucher: p.voucherNo || "-",
           earnedCredit: 0,
           paidDebit: p.amount,
+          earnedAmount: 0,
+          paidAmount: p.amount,
+          clientOrMode: `Paid via ${p.paymentMode || "CASH"}`,
+          paymentMode: p.paymentMode || "CASH",
         });
       });
 
@@ -498,25 +599,52 @@ export default function ReportsPage() {
     cashFlowTransactions,
   ]);
 
+  const currentSiteObj = sites.find((s) => s.id === selectedSiteId);
+  const currentVendorObj = vendors.find((v) => v.id === selectedVendorId);
+  const currentWorkerObj = workers.find((w) => w.id === selectedWorkerId);
+
+  const isVendorView =
+    activeReport === "VENDOR_LEDGER" ||
+    (activeReport === "SITE_STATEMENT" && selectedVendorId !== "ALL");
+
+  const isWorkerView =
+    activeReport === "WORKER_PAYROLL" ||
+    (activeReport === "SITE_STATEMENT" && selectedWorkerId !== "ALL");
+
   // Aggregate Totals for active dataset
   const summaryTotals = useMemo(() => {
     let totalDebit = 0;
     let totalCredit = 0;
 
+    const hasVendorFilter = selectedVendorId !== "ALL";
+    const hasWorkerFilter = selectedWorkerId !== "ALL";
+
     if (activeReport === "SITE_STATEMENT") {
-      activeDataset.forEach((item) => {
-        totalDebit += item.debit || 0;
-        totalCredit += item.credit || 0;
-      });
+      if (hasVendorFilter) {
+        activeDataset.forEach((item) => {
+          totalCredit += item.billAmount || 0;
+          totalDebit += item.paidAmount || 0;
+        });
+      } else if (hasWorkerFilter) {
+        activeDataset.forEach((item) => {
+          totalCredit += item.earnedAmount || 0;
+          totalDebit += item.paidAmount || 0;
+        });
+      } else {
+        activeDataset.forEach((item) => {
+          totalDebit += item.debit || 0;
+          totalCredit += item.credit || 0;
+        });
+      }
     } else if (activeReport === "VENDOR_LEDGER") {
       activeDataset.forEach((item) => {
-        totalCredit += item.billedCredit || 0;
-        totalDebit += item.paidDebit || 0;
+        totalCredit += item.billedCredit || item.billAmount || 0;
+        totalDebit += item.paidDebit || item.paidAmount || 0;
       });
     } else if (activeReport === "WORKER_PAYROLL") {
       activeDataset.forEach((item) => {
-        totalCredit += item.earnedCredit || 0;
-        totalDebit += item.paidDebit || 0;
+        totalCredit += item.earnedCredit || item.earnedAmount || 0;
+        totalDebit += item.paidDebit || item.paidAmount || 0;
       });
     } else {
       activeDataset.forEach((item) => {
@@ -530,7 +658,25 @@ export default function ReportsPage() {
       totalCredit,
       netBalance: totalCredit - totalDebit,
     };
-  }, [activeDataset, activeReport]);
+  }, [activeDataset, activeReport, selectedVendorId, selectedWorkerId]);
+
+  const billsCount = useMemo(() => {
+    return activeDataset.filter(
+      (item) =>
+        (item.billAmount || 0) > 0 ||
+        item.type === "MATERIAL_PURCHASE" ||
+        item.type === "PURCHASE_BILL"
+    ).length;
+  }, [activeDataset]);
+
+  const paymentsCount = useMemo(() => {
+    return activeDataset.filter(
+      (item) =>
+        (item.paidAmount || 0) > 0 ||
+        item.type === "PAYMENT_SETTLEMENT" ||
+        item.type === "PAYMENT"
+    ).length;
+  }, [activeDataset]);
 
   // Paginated slice
   const paginatedItems = useMemo(() => {
@@ -548,8 +694,6 @@ export default function ReportsPage() {
       setCurrentPage(totalPages);
     }
   }, [activeDataset.length, currentPage, pageSize]);
-
-  const currentSiteObj = sites.find((s) => s.id === selectedSiteId);
 
   if (isDbLoading) {
     return <ReportsSkeleton />;
@@ -905,8 +1049,8 @@ export default function ReportsPage() {
         </div>
       </div>
 
-      {/* ── Certified Accountant Statement Letterhead Card ───────────────── */}
-      <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:shadow-none print:border-none">
+      {/* ── Certified Accountant Statement Letterhead Card (Screen View Only) ── */}
+      <div className="rounded-xl border border-slate-200 bg-white shadow-2xs overflow-hidden print:hidden">
         {/* Letterhead Header */}
         <div className="p-4 sm:p-5 border-b border-slate-200 bg-gradient-to-r from-slate-50 via-white to-slate-50">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -969,28 +1113,28 @@ export default function ReportsPage() {
             <div className="flex flex-wrap items-center gap-2 font-mono">
               <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-right shadow-2xs">
                 <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-bold">
-                  Total Debit (-)
+                  {isVendorView ? "Total Billed (+)" : isWorkerView ? "Total Earned (+)" : "Total Debit (-)"}
                 </span>
-                <span className="text-sm font-black text-rose-600">
-                  {formatCurrency(summaryTotals.totalDebit)}
+                <span className={`text-sm font-black ${isVendorView ? "text-slate-900" : isWorkerView ? "text-orange-700" : "text-rose-600"}`}>
+                  {formatCurrency(isVendorView || isWorkerView ? summaryTotals.totalCredit : summaryTotals.totalDebit)}
                 </span>
               </div>
 
               <div className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-right shadow-2xs">
                 <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-bold">
-                  Total Credit (+)
+                  {isVendorView || isWorkerView ? "Total Paid (-)" : "Total Credit (+)"}
                 </span>
                 <span className="text-sm font-black text-emerald-600">
-                  {formatCurrency(summaryTotals.totalCredit)}
+                  {formatCurrency(isVendorView || isWorkerView ? summaryTotals.totalDebit : summaryTotals.totalCredit)}
                 </span>
               </div>
 
               <div className="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-right shadow-2xs">
                 <span className="block text-[9px] uppercase tracking-wider text-slate-400 font-bold">
-                  Transactions
+                  {isVendorView ? "Balance Owed" : isWorkerView ? "Unpaid Balance" : "Net Margin / Bal"}
                 </span>
                 <span className="text-sm font-black text-amber-400">
-                  {activeDataset.length}
+                  {formatCurrency(summaryTotals.netBalance)}
                 </span>
               </div>
             </div>
@@ -1005,42 +1149,118 @@ export default function ReportsPage() {
         ) : (
           <div>
             <div className="overflow-x-auto">
-              {/* 1. TABLE: Site Statement */}
+              {/* 1. TABLE: Site Statement (or Vendor/Worker View within Site Statement) */}
               {activeReport === "SITE_STATEMENT" && (
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-100/70 text-[11px] uppercase tracking-wider text-slate-600 border-b border-slate-200 font-mono">
-                    <tr>
-                      <th className="py-2.5 px-3.5 font-bold">Date</th>
-                      <th className="py-2.5 px-3.5 font-bold">Particulars / Party</th>
-                      <th className="py-2.5 px-3.5 font-bold">Voucher / Ref</th>
-                      <th className="py-2.5 px-3.5 font-bold">Description</th>
-                      <th className="py-2.5 px-3.5 font-bold text-right">Debit / Cost (-)</th>
-                      <th className="py-2.5 px-3.5 font-bold text-right">Credit / Inflow (+)</th>
-                      <th className="py-2.5 px-3.5 font-bold text-right">Net Margin</th>
-                    </tr>
+                    {isVendorView ? (
+                      <tr>
+                        <th className="py-2.5 px-3.5 font-bold">Date</th>
+                        <th className="py-2.5 px-3.5 font-bold">Site Project / Particulars</th>
+                        <th className="py-2.5 px-3.5 font-bold">Client / Payment Mode</th>
+                        <th className="py-2.5 px-3.5 font-bold">Voucher / Ref #</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Bill Amount (+)</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Paid Amount (-)</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Balance Owed (₹)</th>
+                      </tr>
+                    ) : isWorkerView ? (
+                      <tr>
+                        <th className="py-2.5 px-3.5 font-bold">Date</th>
+                        <th className="py-2.5 px-3.5 font-bold">Worker Name</th>
+                        <th className="py-2.5 px-3.5 font-bold">Trade / Skill</th>
+                        <th className="py-2.5 px-3.5 font-bold">Site / Voucher</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Wage Earned (+)</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Cash Paid (-)</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Unpaid Balance</th>
+                      </tr>
+                    ) : (
+                      <tr>
+                        <th className="py-2.5 px-3.5 font-bold">Date</th>
+                        <th className="py-2.5 px-3.5 font-bold">Particulars / Party</th>
+                        <th className="py-2.5 px-3.5 font-bold">Voucher / Ref</th>
+                        <th className="py-2.5 px-3.5 font-bold">Description</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Debit / Cost (-)</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Credit / Inflow (+)</th>
+                        <th className="py-2.5 px-3.5 font-bold text-right">Net Margin</th>
+                      </tr>
+                    )}
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {paginatedItems.map((item: any) => (
-                      <tr key={item.id} className="hover:bg-amber-50/30 transition-colors">
-                        <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
-                          {formatDate(item.date)}
-                        </td>
-                        <td className="py-2.5 px-3.5 font-bold text-slate-800">{item.party}</td>
-                        <td className="py-2.5 px-3.5 font-mono text-xs text-slate-600">
-                          {item.voucher ? `#${item.voucher}` : "-"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-xs text-slate-500">{item.notes || "-"}</td>
-                        <td className="py-2.5 px-3.5 text-right font-bold text-rose-600 font-mono">
-                          {item.debit > 0 ? formatCurrency(item.debit) : "-"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right font-bold text-emerald-600 font-mono">
-                          {item.credit > 0 ? formatCurrency(item.credit) : "-"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right font-black text-slate-900 font-mono">
-                          {formatCurrency(item.balance)}
-                        </td>
-                      </tr>
-                    ))}
+                    {paginatedItems.map((item: any) => {
+                      if (isVendorView) {
+                        const isPayment = item.type === "PAYMENT_SETTLEMENT" || (item.paidAmount || 0) > 0;
+                        return (
+                          <tr key={item.id} className={`hover:bg-amber-50/30 transition-colors ${isPayment ? "bg-emerald-50/20" : ""}`}>
+                            <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                              {formatDate(item.date)}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-bold text-slate-800">
+                              {item.siteName || item.party}
+                              {item.notes && <span className="block font-normal text-[10px] text-slate-500 truncate max-w-xs">{item.notes}</span>}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-slate-600 font-medium">
+                              {item.clientOrMode || item.clientName || (isPayment ? `Paid via ${item.paymentMode || "CASH"}` : "Client: Client")}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-mono text-xs text-slate-600">
+                              {item.voucher ? `#${item.voucher}` : item.voucherNo ? `#${item.voucherNo}` : "-"}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-bold text-slate-900 font-mono">
+                              {(item.billAmount || 0) > 0 ? formatCurrency(item.billAmount) : "-"}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-bold text-emerald-600 font-mono">
+                              {(item.paidAmount || 0) > 0 ? formatCurrency(item.paidAmount) : "-"}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-black text-rose-600 font-mono">
+                              {formatCurrency(item.balance)}
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      if (isWorkerView) {
+                        return (
+                          <tr key={item.id} className="hover:bg-amber-50/30 transition-colors">
+                            <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                              {formatDate(item.date)}
+                            </td>
+                            <td className="py-2.5 px-3.5 font-bold text-slate-800">{item.workerName || item.party}</td>
+                            <td className="py-2.5 px-3.5 text-slate-500">{item.trade || "Labor"}</td>
+                            <td className="py-2.5 px-3.5 text-slate-600">{item.siteName || item.voucher || "-"}</td>
+                            <td className="py-2.5 px-3.5 text-right font-bold text-orange-700 font-mono">
+                              {(item.earnedAmount || item.earnedCredit || 0) > 0 ? formatCurrency(item.earnedAmount || item.earnedCredit) : "-"}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-bold text-emerald-600 font-mono">
+                              {(item.paidAmount || item.paidDebit || 0) > 0 ? formatCurrency(item.paidAmount || item.paidDebit) : "-"}
+                            </td>
+                            <td className="py-2.5 px-3.5 text-right font-black text-slate-900 font-mono">
+                              {formatCurrency(item.balance)}
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      return (
+                        <tr key={item.id} className="hover:bg-amber-50/30 transition-colors">
+                          <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                            {formatDate(item.date)}
+                          </td>
+                          <td className="py-2.5 px-3.5 font-bold text-slate-800">{item.party}</td>
+                          <td className="py-2.5 px-3.5 font-mono text-xs text-slate-600">
+                            {item.voucher ? `#${item.voucher}` : "-"}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-xs text-slate-500">{item.notes || "-"}</td>
+                          <td className="py-2.5 px-3.5 text-right font-bold text-rose-600 font-mono">
+                            {item.debit > 0 ? formatCurrency(item.debit) : "-"}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-bold text-emerald-600 font-mono">
+                            {item.credit > 0 ? formatCurrency(item.credit) : "-"}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-black text-slate-900 font-mono">
+                            {formatCurrency(item.balance)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -1051,36 +1271,42 @@ export default function ReportsPage() {
                   <thead className="bg-slate-100/70 text-[11px] uppercase tracking-wider text-slate-600 border-b border-slate-200 font-mono">
                     <tr>
                       <th className="py-2.5 px-3.5 font-bold">Date</th>
-                      <th className="py-2.5 px-3.5 font-bold">Vendor Name</th>
-                      <th className="py-2.5 px-3.5 font-bold">Site Allocated</th>
+                      <th className="py-2.5 px-3.5 font-bold">Site Project / Particulars</th>
+                      <th className="py-2.5 px-3.5 font-bold">Client / Payment Mode</th>
                       <th className="py-2.5 px-3.5 font-bold">Voucher No.</th>
-                      <th className="py-2.5 px-3.5 font-bold text-right">Billed Credit (+)</th>
-                      <th className="py-2.5 px-3.5 font-bold text-right">Paid Debit (-)</th>
-                      <th className="py-2.5 px-3.5 font-bold text-right">Balance Owed</th>
+                      <th className="py-2.5 px-3.5 font-bold text-right">Bill Amount (+)</th>
+                      <th className="py-2.5 px-3.5 font-bold text-right">Paid Amount (-)</th>
+                      <th className="py-2.5 px-3.5 font-bold text-right">Balance Owed (₹)</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {paginatedItems.map((item: any) => (
-                      <tr key={item.id} className="hover:bg-amber-50/30 transition-colors">
-                        <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
-                          {formatDate(item.date)}
-                        </td>
-                        <td className="py-2.5 px-3.5 font-bold text-slate-800">{item.party}</td>
-                        <td className="py-2.5 px-3.5 text-slate-600">{item.site}</td>
-                        <td className="py-2.5 px-3.5 font-mono text-xs text-slate-600">
-                          {item.voucher ? `#${item.voucher}` : "-"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right font-bold text-amber-700 font-mono">
-                          {item.billedCredit > 0 ? formatCurrency(item.billedCredit) : "-"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right font-bold text-emerald-600 font-mono">
-                          {item.paidDebit > 0 ? formatCurrency(item.paidDebit) : "-"}
-                        </td>
-                        <td className="py-2.5 px-3.5 text-right font-black text-rose-600 font-mono">
-                          {formatCurrency(item.balance)}
-                        </td>
-                      </tr>
-                    ))}
+                    {paginatedItems.map((item: any) => {
+                      const isPayment = item.type === "PAYMENT_SETTLEMENT" || (item.paidAmount || item.paidDebit || 0) > 0;
+                      return (
+                        <tr key={item.id} className={`hover:bg-amber-50/30 transition-colors ${isPayment ? "bg-emerald-50/20" : ""}`}>
+                          <td className="py-2.5 px-3.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">
+                            {formatDate(item.date)}
+                          </td>
+                          <td className="py-2.5 px-3.5 font-bold text-slate-800">
+                            {item.siteName || item.site || item.party}
+                            {item.notes && <span className="block font-normal text-[10px] text-slate-500 truncate max-w-xs">{item.notes}</span>}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-slate-600 font-medium">{item.clientOrMode || item.clientName || item.site}</td>
+                          <td className="py-2.5 px-3.5 font-mono text-xs text-slate-600">
+                            {item.voucher ? `#${item.voucher}` : item.voucherNo ? `#${item.voucherNo}` : "-"}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-bold text-slate-900 font-mono">
+                            {(item.billAmount || item.billedCredit || 0) > 0 ? formatCurrency(item.billAmount || item.billedCredit) : "-"}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-bold text-emerald-600 font-mono">
+                            {(item.paidAmount || item.paidDebit || 0) > 0 ? formatCurrency(item.paidAmount || item.paidDebit) : "-"}
+                          </td>
+                          <td className="py-2.5 px-3.5 text-right font-black text-rose-600 font-mono">
+                            {formatCurrency(item.balance)}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               )}
@@ -1179,6 +1405,484 @@ export default function ReportsPage() {
             </div>
           </div>
         )}
+      </div>
+
+      {/* ── Official Printable Report Container (Exact Model UI from media_1795848091108_324a1694.jpg) ───── */}
+      <div className="hidden print:block space-y-4">
+        {/* Top Header & Entity Info & 3 Summary Cards */}
+        <div className="p-4 border-b-2 border-slate-900 pb-3">
+          <div className="flex items-center justify-between">
+            <div>
+              <h1 className="text-2xl font-black uppercase tracking-tight text-slate-950">
+                {companyName || "MK BUILDERS"}
+              </h1>
+            </div>
+            <div className="text-right text-xs font-mono">
+              <p className="text-slate-700 font-semibold">Date: {generatedDate || "Official Record"}</p>
+            </div>
+          </div>
+
+          {/* Standard Entity Info Card Box */}
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 bg-slate-50 border border-slate-200 rounded-lg p-3 mt-3 text-xs font-mono">
+            {isVendorView ? (
+              <>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Vendor Name:</span>
+                  <span className="font-bold text-slate-950 text-sm">{currentVendorObj?.name || "All Vendors (Combined Credit)"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Supply Category:</span>
+                  <span className="font-bold text-slate-950 text-sm">{currentVendorObj?.tradeCategory || "Material Supplier"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Site / Project:</span>
+                  <span className="font-semibold text-slate-800 text-sm">
+                    {selectedSiteId === "ALL" ? "All Sites Consolidated" : currentSiteObj?.name || "Selected Site"}
+                  </span>
+                </div>
+              </>
+            ) : isWorkerView ? (
+              <>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Worker Name:</span>
+                  <span className="font-bold text-slate-950 text-sm">{currentWorkerObj?.name || "All Workers"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Trade / Skill:</span>
+                  <span className="font-bold text-slate-950 text-sm">{currentWorkerObj?.trade || "Construction Labor"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Site / Phone:</span>
+                  <span className="font-semibold text-slate-800 text-sm">
+                    {currentWorkerObj?.phone || (selectedSiteId === "ALL" ? "All Sites" : currentSiteObj?.name || "Assigned Site")}
+                  </span>
+                </div>
+              </>
+            ) : activeReport === "SITE_STATEMENT" ? (
+              <>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Project Name:</span>
+                  <span className="font-bold text-slate-950 text-sm">{currentSiteObj?.name || "All Sites (Consolidated Statement)"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Client Name:</span>
+                  <span className="font-bold text-slate-950 text-sm">{currentSiteObj?.clientName || "All Clients"}</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Location:</span>
+                  <span className="font-semibold text-slate-800 text-sm">{currentSiteObj?.location || "Consolidated Ledger"}</span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Account Book:</span>
+                  <span className="font-bold text-slate-950 text-sm">
+                    {activeReport === "CASH_BOOK" ? "Master Treasury Cash Flow" : "Categorical Cost Center Expenditure"}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Accounting Division:</span>
+                  <span className="font-bold text-slate-950 text-sm">Corporate Cash Reconciliation</span>
+                </div>
+                <div>
+                  <span className="text-slate-500 text-[10px] uppercase font-bold block">Verified Currency:</span>
+                  <span className="font-semibold text-slate-800 text-sm">INR (Indian Rupee ₹)</span>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* 3 Metric Summary Cards Side-by-Side */}
+          <div className="grid grid-cols-3 gap-3 mt-3 pt-3 border-t border-slate-200 text-center font-mono">
+            {isVendorView ? (
+              <>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Billed</span>
+                  <span className="font-bold text-slate-900 text-sm">{formatCurrency(summaryTotals.totalCredit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Paid</span>
+                  <span className="font-bold text-emerald-700 text-sm">{formatCurrency(summaryTotals.totalDebit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Balance Owed</span>
+                  <span className={`font-bold text-sm ${summaryTotals.netBalance > 0 ? "text-rose-700" : "text-emerald-700"}`}>
+                    {formatCurrency(summaryTotals.netBalance)}
+                  </span>
+                </div>
+              </>
+            ) : isWorkerView ? (
+              <>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Earned</span>
+                  <span className="font-bold text-slate-900 text-sm">{formatCurrency(summaryTotals.totalCredit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Disbursed</span>
+                  <span className="font-bold text-emerald-700 text-sm">{formatCurrency(summaryTotals.totalDebit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Unpaid Balance</span>
+                  <span className={`font-bold text-sm ${summaryTotals.netBalance > 0 ? "text-orange-700" : "text-emerald-700"}`}>
+                    {formatCurrency(summaryTotals.netBalance)}
+                  </span>
+                </div>
+              </>
+            ) : activeReport === "SITE_STATEMENT" ? (
+              <>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Debit (-)</span>
+                  <span className="font-bold text-rose-700 text-sm">{formatCurrency(summaryTotals.totalDebit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Credit (+)</span>
+                  <span className="font-bold text-emerald-700 text-sm">{formatCurrency(summaryTotals.totalCredit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Net Margin</span>
+                  <span className={`font-bold text-sm ${summaryTotals.netBalance >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                    {formatCurrency(summaryTotals.netBalance)}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Cash Inflows</span>
+                  <span className="font-bold text-emerald-700 text-sm">+{formatCurrency(summaryTotals.totalCredit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Total Cash Outflows</span>
+                  <span className="font-bold text-rose-700 text-sm">-{formatCurrency(summaryTotals.totalDebit)}</span>
+                </div>
+                <div className="bg-white rounded p-2 border border-slate-200">
+                  <span className="text-[10px] text-slate-500 uppercase font-bold block">Net Cash In Hand</span>
+                  <span className="font-black text-slate-900 text-sm">
+                    {role === "OWNER" ? formatCurrency(summaryTotals.netBalance) : "••••••"}
+                  </span>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Subheader with Record Count & Date Period */}
+        <div className="flex items-center justify-between py-1 font-mono text-xs font-bold text-slate-800">
+          <span>
+            {isVendorView
+              ? `Statement of Account Ledger (${activeDataset.length} Records • ${billsCount} Bills, ${paymentsCount} Payments)`
+              : isWorkerView
+              ? `Worker Daily Wage Register & Payroll Sheet (${activeDataset.length} Records)`
+              : activeReport === "SITE_STATEMENT"
+              ? `Consolidated Site Billing Statement (${activeDataset.length} Records)`
+              : `Treasury Cash Flow Register (${activeDataset.length} Records)`}
+          </span>
+          <span className="text-[11px] text-slate-600 font-normal">
+            Period: {startDate ? formatDate(startDate) : "Start"} to {endDate ? formatDate(endDate) : "Latest"}
+          </span>
+        </div>
+
+        {/* ── 1 Single Unified Table: Unpaginated Print Table (All Records) ── */}
+        <table className="w-full text-left text-xs border border-slate-300">
+          <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
+            {isVendorView ? (
+              <tr>
+                <th className="py-2.5 px-3 font-bold">Date</th>
+                <th className="py-2.5 px-3 font-bold">Site Project / Particulars</th>
+                <th className="py-2.5 px-3 font-bold">Client / Payment Mode</th>
+                <th className="py-2.5 px-3 font-bold">Voucher / Ref #</th>
+                <th className="py-2.5 px-3 text-right font-bold">Bill Amount (+)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Paid Amount (-)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Balance (₹)</th>
+              </tr>
+            ) : isWorkerView ? (
+              <tr>
+                <th className="py-2.5 px-3 font-bold">Date</th>
+                <th className="py-2.5 px-3 font-bold">Worker Name</th>
+                <th className="py-2.5 px-3 font-bold">Trade / Skill</th>
+                <th className="py-2.5 px-3 font-bold">Site / Ref</th>
+                <th className="py-2.5 px-3 text-right font-bold">Wage Earned (+)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Cash Paid (-)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Unpaid Balance (₹)</th>
+              </tr>
+            ) : activeReport === "SITE_STATEMENT" ? (
+              <tr>
+                <th className="py-2.5 px-3 font-bold">Date</th>
+                <th className="py-2.5 px-3 font-bold">Particulars / Party</th>
+                <th className="py-2.5 px-3 font-bold">Voucher / Ref</th>
+                <th className="py-2.5 px-3 font-bold">Description</th>
+                <th className="py-2.5 px-3 text-right font-bold">Debit / Cost (-)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Credit / Inflow (+)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Net Margin (₹)</th>
+              </tr>
+            ) : (
+              <tr>
+                <th className="py-2.5 px-3 font-bold">Date</th>
+                <th className="py-2.5 px-3 font-bold">Category / Account</th>
+                <th className="py-2.5 px-3 font-bold">Party / Description</th>
+                <th className="py-2.5 px-3 font-bold">Site Reference</th>
+                <th className="py-2.5 px-3 font-bold">Voucher / UTR</th>
+                <th className="py-2.5 px-3 text-right font-bold">Inflow (+)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Outflow (-)</th>
+                <th className="py-2.5 px-3 text-right font-bold">Net Cash In Hand (₹)</th>
+              </tr>
+            )}
+          </thead>
+          <tbody className="divide-y divide-slate-200">
+            {activeDataset.length === 0 ? (
+              <tr>
+                <td colSpan={isVendorView || isWorkerView || activeReport === "SITE_STATEMENT" ? 7 : 8} className="py-6 text-center text-slate-400 italic">
+                  No transactions recorded for the selected period.
+                </td>
+              </tr>
+            ) : (
+              activeDataset.map((item: any) => {
+                if (isVendorView) {
+                  const isPayment = item.type === "PAYMENT_SETTLEMENT" || item.type === "PAYMENT" || (item.paidAmount || 0) > 0;
+                  return (
+                    <tr
+                      key={item.id}
+                      className={`break-inside-avoid border-b border-slate-200 ${
+                        isPayment ? "bg-emerald-50/30 text-emerald-950" : "text-slate-900"
+                      }`}
+                    >
+                      <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                        {formatDate(item.date)}
+                      </td>
+                      <td className="py-2 px-3 font-bold">
+                        {item.siteName || item.site || item.party}
+                        {item.notes && (
+                          <span className="block font-normal text-[10px] text-slate-500 truncate max-w-xs">
+                            {item.notes}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2 px-3 text-slate-700">
+                        {item.clientOrMode || item.clientName || (isPayment ? `Paid via ${item.paymentMode || "CASH"}` : "Client: Client")}
+                      </td>
+                      <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
+                        {item.voucher ? `#${item.voucher}` : item.voucherNo ? `#${item.voucherNo}` : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-slate-900">
+                        {(item.billAmount || item.billedCredit || 0) > 0
+                          ? formatCurrency(item.billAmount || item.billedCredit)
+                          : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
+                        {(item.paidAmount || item.paidDebit || 0) > 0
+                          ? formatCurrency(item.paidAmount || item.paidDebit)
+                          : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-black text-xs text-rose-700">
+                        {formatCurrency(item.balance)}
+                      </td>
+                    </tr>
+                  );
+                }
+
+                if (isWorkerView) {
+                  return (
+                    <tr key={item.id} className="break-inside-avoid border-b border-slate-200 text-slate-900">
+                      <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                        {formatDate(item.date)}
+                      </td>
+                      <td className="py-2 px-3 font-bold">{item.workerName || item.party}</td>
+                      <td className="py-2 px-3 text-slate-700">{item.trade || "Labor"}</td>
+                      <td className="py-2 px-3 text-slate-700">{item.siteName || item.voucher || "—"}</td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-orange-700">
+                        {(item.earnedAmount || item.earnedCredit || 0) > 0
+                          ? formatCurrency(item.earnedAmount || item.earnedCredit)
+                          : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
+                        {(item.paidAmount || item.paidDebit || 0) > 0
+                          ? formatCurrency(item.paidAmount || item.paidDebit)
+                          : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-black text-xs text-slate-900">
+                        {formatCurrency(item.balance)}
+                      </td>
+                    </tr>
+                  );
+                }
+
+                if (activeReport === "SITE_STATEMENT") {
+                  return (
+                    <tr key={item.id} className="break-inside-avoid border-b border-slate-200 text-slate-900">
+                      <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                        {formatDate(item.date)}
+                      </td>
+                      <td className="py-2 px-3 font-bold">{item.party}</td>
+                      <td className="py-2 px-3 font-mono text-xs text-slate-700">
+                        {item.voucher ? `#${item.voucher}` : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-slate-600 text-xs">{item.notes || "—"}</td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-rose-700">
+                        {item.debit > 0 ? formatCurrency(item.debit) : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
+                        {item.credit > 0 ? formatCurrency(item.credit) : "—"}
+                      </td>
+                      <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-black text-xs text-slate-900">
+                        {formatCurrency(item.balance)}
+                      </td>
+                    </tr>
+                  );
+                }
+
+                // Master Cash Book
+                return (
+                  <tr key={item.id} className="break-inside-avoid border-b border-slate-200 text-slate-900">
+                    <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                      {formatDate(item.date)}
+                    </td>
+                    <td className="py-2 px-3 font-bold">{item.category}</td>
+                    <td className="py-2 px-3 text-slate-700">{item.party}</td>
+                    <td className="py-2 px-3 text-slate-600">{item.site}</td>
+                    <td className="py-2 px-3 font-mono text-xs text-slate-600">{item.voucher}</td>
+                    <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
+                      {item.inflow > 0 ? formatCurrency(item.inflow) : "—"}
+                    </td>
+                    <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-rose-700">
+                      {item.outflow > 0 ? formatCurrency(item.outflow) : "—"}
+                    </td>
+                    <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-black text-xs text-slate-900">
+                      {role === "OWNER" ? formatCurrency(item.netCash) : "••••••"}
+                    </td>
+                  </tr>
+                );
+              })
+            )}
+          </tbody>
+
+          {/* Table Totals Footer Row */}
+          {activeDataset.length > 0 && (
+            <tfoot>
+              {isVendorView ? (
+                <>
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                    <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Material Billed:
+                    </td>
+                    <td className="py-2 px-3 text-right font-black text-slate-900">
+                      {formatCurrency(summaryTotals.totalCredit)}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                    <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Payments Disbursed:
+                    </td>
+                    <td />
+                    <td className="py-2 px-3 text-right font-black text-emerald-700">
+                      {formatCurrency(summaryTotals.totalDebit)}
+                    </td>
+                    <td />
+                  </tr>
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                    <td colSpan={6} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
+                      Remaining Balance Owed:
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-rose-700 text-sm">
+                      {formatCurrency(summaryTotals.netBalance)}
+                    </td>
+                  </tr>
+                </>
+              ) : isWorkerView ? (
+                <>
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                    <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Wage Earned:
+                    </td>
+                    <td className="py-2 px-3 text-right font-black text-slate-900">
+                      {formatCurrency(summaryTotals.totalCredit)}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                    <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Wage Disbursed:
+                    </td>
+                    <td />
+                    <td className="py-2 px-3 text-right font-black text-emerald-700">
+                      {formatCurrency(summaryTotals.totalDebit)}
+                    </td>
+                    <td />
+                  </tr>
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                    <td colSpan={6} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
+                      Net Unpaid Balance:
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-orange-700 text-sm">
+                      {formatCurrency(summaryTotals.netBalance)}
+                    </td>
+                  </tr>
+                </>
+              ) : activeReport === "SITE_STATEMENT" ? (
+                <>
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                    <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Site Debits / Expenses:
+                    </td>
+                    <td className="py-2 px-3 text-right font-black text-rose-700">
+                      {formatCurrency(summaryTotals.totalDebit)}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                    <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Client Credits / Inflows:
+                    </td>
+                    <td />
+                    <td className="py-2 px-3 text-right font-black text-emerald-700">
+                      {formatCurrency(summaryTotals.totalCredit)}
+                    </td>
+                    <td />
+                  </tr>
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                    <td colSpan={6} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
+                      Net Statement Margin:
+                    </td>
+                    <td className={`py-2.5 px-3 text-right font-black text-sm ${summaryTotals.netBalance >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                      {formatCurrency(summaryTotals.netBalance)}
+                    </td>
+                  </tr>
+                </>
+              ) : (
+                <>
+                  <tr className="bg-slate-50 font-mono text-xs border-t-2 border-slate-300">
+                    <td colSpan={5} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Cash Inflows:
+                    </td>
+                    <td className="py-2 px-3 text-right font-black text-emerald-700">
+                      {formatCurrency(summaryTotals.totalCredit)}
+                    </td>
+                    <td colSpan={2} />
+                  </tr>
+                  <tr className="bg-slate-50 font-mono text-xs border-t border-slate-200">
+                    <td colSpan={5} className="py-2 px-3 text-right font-bold text-slate-700">
+                      Total Cash Outflows:
+                    </td>
+                    <td />
+                    <td className="py-2 px-3 text-right font-black text-rose-700">
+                      {formatCurrency(summaryTotals.totalDebit)}
+                    </td>
+                    <td />
+                  </tr>
+                  <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400">
+                    <td colSpan={7} className="py-2.5 px-3 text-right font-black text-slate-900 uppercase">
+                      Net Cash In Hand:
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-black text-slate-900 text-sm">
+                      {role === "OWNER" ? formatCurrency(summaryTotals.netBalance) : "••••••"}
+                    </td>
+                  </tr>
+                </>
+              )}
+            </tfoot>
+          )}
+        </table>
       </div>
     </div>
   );
