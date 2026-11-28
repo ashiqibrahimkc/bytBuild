@@ -408,6 +408,66 @@ export default function VendorsPage() {
     return filteredPayments.slice(start, start + paymentPageSize);
   }, [filteredPayments, paymentPage, paymentPageSize]);
 
+  // Unified chronological ledger combining Material Bills and Vendor Payments in 1 single table
+  const unifiedVendorLedger = useMemo(() => {
+    if (!currentVendor) return [];
+    const items: {
+      id: string;
+      date: string;
+      type: "BILL" | "PAYMENT";
+      siteName: string;
+      clientOrMode: string;
+      voucherNo: string;
+      billAmount: number;
+      paidAmount: number;
+      notes?: string;
+    }[] = [];
+
+    // 1. Material Bills
+    filteredPurchases.forEach((p) => {
+      const site = sites.find((s) => s.id === p.siteId);
+      items.push({
+        id: `bill-${p.id}`,
+        date: p.purchaseDate,
+        type: "BILL",
+        siteName: site?.name || "General / Head Office",
+        clientOrMode: site?.clientName ? `Client: ${site.clientName}` : "—",
+        voucherNo: p.voucherNo ? `#${p.voucherNo}` : "—",
+        billAmount: Number(p.amount) || 0,
+        paidAmount: 0,
+        notes: p.notes,
+      });
+    });
+
+    // 2. Vendor Payments Disbursed
+    filteredPayments.forEach((pm) => {
+      const site = sites.find((s) => s.id === pm.siteId);
+      items.push({
+        id: `pay-${pm.id}`,
+        date: pm.paymentDate,
+        type: "PAYMENT",
+        siteName: site ? `${site.name}` : "General Vendor Settlement",
+        clientOrMode: `Paid via ${pm.paymentMode || "CASH"}`,
+        voucherNo: pm.voucherNo ? `#${pm.voucherNo}` : "—",
+        billAmount: 0,
+        paidAmount: Number(pm.amount) || 0,
+        notes: pm.notes,
+      });
+    });
+
+    // Sort chronologically (oldest to newest)
+    items.sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    let runningBalance = Number(currentVendor.openingBalance) || 0;
+    return items.map((item) => {
+      runningBalance += item.billAmount - item.paidAmount;
+      return {
+        ...item,
+        balance: runningBalance,
+      };
+    });
+  }, [currentVendor, filteredPurchases, filteredPayments, sites]);
+
   const handlePrintStatement = () => {
     const originalTitle = document.title;
     document.title = "";
@@ -1227,9 +1287,11 @@ export default function VendorsPage() {
                 )}
               </div>
 
-              {/* Print Record Count Header Only */}
+              {/* Print Record Count Header */}
               <div className="hidden print:flex items-center justify-between py-1 font-mono text-xs font-bold text-slate-800">
-                <span>Total Material Bills: {filteredPurchases.length}</span>
+                <span>
+                  Statement of Account Ledger ({unifiedVendorLedger.length} Record{unifiedVendorLedger.length === 1 ? "" : "s"} • {filteredPurchases.length} Bill{filteredPurchases.length === 1 ? "" : "s"}, {filteredPayments.length} Payment{filteredPayments.length === 1 ? "" : "s"})
+                </span>
                 {datePreset !== "ALL" && (startDate || endDate) && (
                   <span className="text-[11px] text-slate-600 font-normal">
                     Period: {startDate ? formatDate(startDate) : "Start"} to {endDate ? formatDate(endDate) : "Latest"}
@@ -1237,149 +1299,109 @@ export default function VendorsPage() {
                 )}
               </div>
 
-              {/* ── Print-Only Table (Full Unpaginated Material Statement with ALL Data) ── */}
-              <div className="hidden print:block space-y-6">
-                <div>
-                  <table className="w-full text-left text-xs border border-slate-300">
-                    <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
+              {/* ── ONLY 1 TABLE: Complete Unified Statement of Account (Bills & Payments in Same Table) ── */}
+              <div className="hidden print:block">
+                <table className="w-full text-left text-xs border border-slate-300">
+                  <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
+                    <tr>
+                      <th className="py-2.5 px-3 font-bold">Date</th>
+                      <th className="py-2.5 px-3 font-bold">Site Project / Particulars</th>
+                      <th className="py-2.5 px-3 font-bold">Client / Payment Mode</th>
+                      <th className="py-2.5 px-3 font-bold">Voucher / Ref #</th>
+                      <th className="py-2.5 px-3 text-right font-bold">Bill Amount (+)</th>
+                      <th className="py-2.5 px-3 text-right font-bold">Paid Amount (-)</th>
+                      <th className="py-2.5 px-3 text-right font-bold">Balance (₹)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200">
+                    {unifiedVendorLedger.length === 0 ? (
                       <tr>
-                        <th className="py-2 px-3 font-bold">Date</th>
-                        <th className="py-2 px-3 font-bold">Site Project</th>
-                        <th className="py-2 px-3 font-bold">Client Name</th>
-                        <th className="py-2 px-3 font-bold">Voucher / Ref #</th>
-                        <th className="py-2 px-3 text-right font-bold">Bill Amount (₹)</th>
+                        <td colSpan={7} className="py-6 text-center text-slate-400 italic">
+                          No transactions recorded for this vendor.
+                        </td>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {filteredPurchases.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-6 text-center text-slate-400 italic">
-                            No material purchases recorded for this vendor.
-                          </td>
-                        </tr>
-                      ) : (
-                        <>
-                          {filteredPurchases.map((p) => {
-                            const site = sites.find((s) => s.id === p.siteId);
-                            return (
-                              <tr key={`print-${p.id}`} className="break-inside-avoid text-slate-900 border-b border-slate-200">
-                                <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
-                                  {formatDate(p.purchaseDate)}
-                                </td>
-                                <td className="py-2 px-3 font-bold text-slate-900">
-                                  {site?.name || "General / Head Office"}
-                                </td>
-                                <td className="py-2 px-3 text-slate-700">
-                                  {site?.clientName || "—"}
-                                </td>
-                                <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
-                                  {p.voucherNo ? `#${p.voucherNo}` : "—"}
-                                </td>
-                                <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-slate-900">
-                                  {formatCurrency(p.amount)}
-                                </td>
-                              </tr>
-                            );
-                          })}
-
-                          {/* Subtotal of Material Bills */}
-                          <tr className="bg-slate-50 border-t-2 border-slate-400 font-mono text-xs break-inside-avoid">
-                            <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-800">
-                              Total Material Billed:
+                    ) : (
+                      <>
+                        {/* Opening Balance Row if present */}
+                        {Number(currentVendor?.openingBalance || 0) > 0 && (
+                          <tr className="bg-amber-50/50 text-slate-700 italic border-b border-slate-200">
+                            <td className="py-2 px-3 font-mono text-xs">—</td>
+                            <td className="py-2 px-3 font-bold text-slate-900">Opening Balance Carried Forward</td>
+                            <td className="py-2 px-3 text-slate-500">—</td>
+                            <td className="py-2 px-3 font-mono text-slate-500">—</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                              {formatCurrency(currentVendor.openingBalance)}
                             </td>
-                            <td className="py-2 px-3 text-right font-black text-slate-900">
-                              {formatCurrency(vendorStats.totalPurchased)}
+                            <td className="py-2 px-3 text-right font-mono text-slate-400">—</td>
+                            <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                              {formatCurrency(currentVendor.openingBalance)}
                             </td>
                           </tr>
-                        </>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                        )}
 
-                {/* ── Print-Only Vendor Payment Disbursements Table ── */}
-                <div className="break-inside-avoid">
-                  <div className="flex items-center justify-between py-1 font-mono text-xs font-bold text-slate-800 mb-1 border-t-2 border-slate-300 pt-3">
-                    <span>Vendor Payment Disbursements &amp; Settlements ({filteredPayments.length} Record{filteredPayments.length === 1 ? "" : "s"})</span>
-                    <span className="text-[11px] text-emerald-700 font-bold">
-                      Total Disbursed: {formatCurrency(vendorStats.totalPaid)}
-                    </span>
-                  </div>
-
-                  <table className="w-full text-left text-xs border border-slate-300">
-                    <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
-                      <tr>
-                        <th className="py-2 px-3 font-bold">Payment Date</th>
-                        <th className="py-2 px-3 font-bold">Site Allocation / Ref</th>
-                        <th className="py-2 px-3 font-bold">Payment Mode</th>
-                        <th className="py-2 px-3 font-bold">Voucher / Cheque #</th>
-                        <th className="py-2 px-3 text-right font-bold">Amount Paid (₹)</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200">
-                      {filteredPayments.length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-4 text-center text-slate-400 italic">
-                            No payment disbursements recorded for this vendor.
-                          </td>
-                        </tr>
-                      ) : (
-                        <>
-                          {filteredPayments.map((pm) => {
-                            const site = sites.find((s) => s.id === pm.siteId);
-                            return (
-                              <tr key={`print-pay-${pm.id}`} className="break-inside-avoid text-slate-900 border-b border-slate-200">
-                                <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
-                                  {formatDate(pm.paymentDate)}
-                                </td>
-                                <td className="py-2 px-3 font-semibold text-slate-900">
-                                  {site ? `${site.name} (${site.clientName})` : "General Vendor Settlement"}
-                                </td>
-                                <td className="py-2 px-3 text-slate-700 font-mono text-[11px]">
-                                  {pm.paymentMode || "CASH"}
-                                </td>
-                                <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
-                                  {pm.voucherNo ? `#${pm.voucherNo}` : "—"}
-                                </td>
-                                <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
-                                  {formatCurrency(pm.amount)}
-                                </td>
-                              </tr>
-                            );
-                          })}
-
-                          {/* Subtotal of Payments */}
-                          <tr className="bg-slate-50 border-t-2 border-slate-400 font-mono text-xs break-inside-avoid">
-                            <td colSpan={4} className="py-2 px-3 text-right font-bold text-emerald-800">
-                              Total Payments Disbursed:
+                        {unifiedVendorLedger.map((item) => (
+                          <tr
+                            key={item.id}
+                            className={`break-inside-avoid border-b border-slate-200 ${
+                              item.type === "PAYMENT" ? "bg-emerald-50/30 text-emerald-950" : "text-slate-900"
+                            }`}
+                          >
+                            <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                              {formatDate(item.date)}
                             </td>
-                            <td className="py-2 px-3 text-right font-black text-emerald-700">
-                              {formatCurrency(vendorStats.totalPaid)}
+                            <td className="py-2 px-3 font-bold">
+                              {item.siteName}
+                              {item.notes && (
+                                <span className="block font-normal text-[10px] text-slate-500 truncate max-w-xs">
+                                  {item.notes}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-2 px-3 text-slate-700">
+                              {item.clientOrMode}
+                            </td>
+                            <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
+                              {item.voucherNo}
+                            </td>
+                            <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-slate-900">
+                              {item.billAmount > 0 ? formatCurrency(item.billAmount) : "—"}
+                            </td>
+                            <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
+                              {item.paidAmount > 0 ? formatCurrency(item.paidAmount) : "—"}
+                            </td>
+                            <td
+                              className={`py-2 px-3 text-right whitespace-nowrap font-mono font-black text-xs ${
+                                item.balance > 0 ? "text-rose-700" : "text-emerald-700"
+                              }`}
+                            >
+                              {formatCurrency(item.balance)}
                             </td>
                           </tr>
-                        </>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                        ))}
 
-                {/* Combined Statement Summary */}
-                <div className="border-2 border-slate-400 bg-slate-50 p-3.5 rounded-lg font-mono text-xs break-inside-avoid space-y-1.5">
-                  <div className="flex justify-between py-0.5 text-slate-700">
-                    <span className="font-semibold">Total Material Billed (+):</span>
-                    <span className="font-bold text-slate-900">{formatCurrency(vendorStats.totalPurchased)}</span>
-                  </div>
-                  <div className="flex justify-between py-0.5 text-emerald-800">
-                    <span className="font-semibold">Total Payments Disbursed (-):</span>
-                    <span className="font-bold text-emerald-700">-{formatCurrency(vendorStats.totalPaid)}</span>
-                  </div>
-                  <div className="flex justify-between pt-1.5 border-t border-slate-300 text-slate-900 font-black text-sm">
-                    <span>Remaining Balance Owed:</span>
-                    <span className={vendorStats.outstandingBalance > 0 ? "text-rose-700" : "text-emerald-700"}>
-                      {formatCurrency(vendorStats.outstandingBalance)}
-                    </span>
-                  </div>
-                </div>
+                        {/* Grand Totals Summary Row */}
+                        <tr className="bg-slate-100 font-mono text-xs border-t-2 border-slate-400 font-bold break-inside-avoid">
+                          <td colSpan={4} className="py-2.5 px-3 text-right text-slate-900 font-extrabold uppercase">
+                            Totals / Net Balance Owed:
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-slate-900 font-black">
+                            {formatCurrency(vendorStats.totalPurchased)}
+                          </td>
+                          <td className="py-2.5 px-3 text-right text-emerald-700 font-black">
+                            {formatCurrency(vendorStats.totalPaid)}
+                          </td>
+                          <td
+                            className={`py-2.5 px-3 text-right font-black text-sm ${
+                              vendorStats.outstandingBalance > 0 ? "text-rose-700" : "text-emerald-700"
+                            }`}
+                          >
+                            {formatCurrency(vendorStats.outstandingBalance)}
+                          </td>
+                        </tr>
+                      </>
+                    )}
+                  </tbody>
+                </table>
               </div>
             </CardContent>
           </Card>
