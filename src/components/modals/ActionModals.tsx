@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useConstruction } from "@/lib/store";
 import { PaymentMode, ExpenseCategory } from "@/lib/types";
-import { AlertCircle, CheckCircle2, ShieldAlert, Calculator, X } from "lucide-react";
-import { evaluateExcelFormula, calculateShiftWage } from "@/lib/wageCalculator";
+import { AlertCircle, CheckCircle2, ShieldAlert } from "lucide-react";
+import { evaluateExcelFormula } from "@/lib/wageCalculator";
 
 interface ActionModalsProps {
   defaultSiteId?: string;
@@ -84,17 +84,6 @@ export function ActionModals({
   const [workLogWageAmount, setWorkLogWageAmount] = useState("");
   const [workLogNotes, setWorkLogNotes] = useState("");
 
-  // Excel Wage Calculator State for Worker Work Log
-  const [isWageCalcOpen, setIsWageCalcOpen] = useState(false);
-  const [calcBaseSalary, setCalcBaseSalary] = useState("1000");
-  const [calcShiftHours, setCalcShiftHours] = useState("8");
-  const [calcHoursWorked, setCalcHoursWorked] = useState("4");
-  const calculatedShiftWage = calculateShiftWage(
-    parseFloat(calcBaseSalary) || 0,
-    parseFloat(calcShiftHours) || 8,
-    parseFloat(calcHoursWorked) || 0
-  );
-
   // 3. Vendor Payment State
   const [payVendorId, setPayVendorId] = useState("");
   const [payVendorSiteId, setPayVendorSiteId] = useState(defaultSiteId || "");
@@ -166,15 +155,6 @@ export function ActionModals({
   }, [preselectedWorkerId]);
 
   React.useEffect(() => {
-    if (workLogWorkerId) {
-      const w = workers.find((w) => w.id === workLogWorkerId);
-      if (w && w.defaultDailyWage > 0) {
-        setCalcBaseSalary(w.defaultDailyWage.toString());
-      }
-    }
-  }, [workLogWorkerId, workers]);
-
-  React.useEffect(() => {
     const sId = preselectedSiteId || defaultSiteId;
     if (sId) {
       setPurchaseSiteId(sId);
@@ -236,7 +216,6 @@ export function ActionModals({
     setWorkLogWageAmount("");
     setWorkLogNotes("");
     setWorkLogDate(getTodayDate());
-    setIsWageCalcOpen(false);
     onCloseWorkLog();
   };
 
@@ -465,12 +444,7 @@ export function ActionModals({
               onChange={(e) => {
                 setWorkLogWorkerId(e.target.value);
                 const w = workers.find((w) => w.id === e.target.value);
-                if (w) {
-                  setWorkLogWageAmount(w.defaultDailyWage.toString());
-                  if (w.defaultDailyWage > 0) {
-                    setCalcBaseSalary(w.defaultDailyWage.toString());
-                  }
-                }
+                if (w) setWorkLogWageAmount(w.defaultDailyWage.toString());
               }}
               required
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
@@ -516,221 +490,35 @@ export function ActionModals({
               />
             </div>
             <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Daily Wage Amount (₹) *
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setIsWageCalcOpen((prev) => !prev)}
-                  className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded transition-colors border ${
-                    isWageCalcOpen
-                      ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                      : "text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-300"
-                  }`}
-                  title="Open Excel Shift Wage Calculator"
-                >
-                  <span className="font-mono font-black text-xs">=</span>
-                  <span>{isWageCalcOpen ? "Hide Calc" : "Excel Calc"}</span>
-                </button>
-              </div>
-              <div className="relative">
-                <Input
-                  type="text"
-                  placeholder="e.g. 1000 or type =1000/8*4"
-                  value={workLogWageAmount}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setWorkLogWageAmount(val);
-                    if (val.startsWith("=")) {
-                      setIsWageCalcOpen(true);
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Daily Wage Amount (₹) *
+              </label>
+              <Input
+                type="text"
+                placeholder="e.g. 1000 or =1000/8*10"
+                value={workLogWageAmount}
+                onChange={(e) => setWorkLogWageAmount(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && workLogWageAmount.trim().startsWith("=")) {
+                    e.preventDefault();
+                    const evaluated = evaluateExcelFormula(workLogWageAmount);
+                    if (evaluated !== null) {
+                      setWorkLogWageAmount(evaluated.toString());
                     }
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" && workLogWageAmount.startsWith("=")) {
-                      e.preventDefault();
-                      const evaluated = evaluateExcelFormula(workLogWageAmount);
-                      if (evaluated !== null) {
-                        setWorkLogWageAmount(evaluated.toString());
-                      }
+                  }
+                }}
+                onBlur={() => {
+                  if (workLogWageAmount.trim().startsWith("=")) {
+                    const evaluated = evaluateExcelFormula(workLogWageAmount);
+                    if (evaluated !== null) {
+                      setWorkLogWageAmount(evaluated.toString());
                     }
-                  }}
-                  required
-                  className="font-mono pr-10 text-sm"
-                />
-                <button
-                  type="button"
-                  onClick={() => setIsWageCalcOpen((prev) => !prev)}
-                  className={`absolute right-1.5 top-1/2 -translate-y-1/2 flex items-center justify-center font-mono font-bold text-xs h-6 px-2 rounded border transition-colors ${
-                    isWageCalcOpen
-                      ? "bg-amber-600 text-white border-amber-600"
-                      : "bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200"
-                  }`}
-                  title="Click = to open Excel wage calculator"
-                >
-                  =
-                </button>
-              </div>
-
-              {/* Inline formula preview if user typed =... in input */}
-              {workLogWageAmount.startsWith("=") && (
-                <div className="mt-1 text-xs text-emerald-800 font-medium flex items-center justify-between bg-emerald-50 px-2 py-1 rounded border border-emerald-300">
-                  <span>
-                    Excel Result:{" "}
-                    <strong>
-                      {evaluateExcelFormula(workLogWageAmount) !== null
-                        ? `₹${evaluateExcelFormula(workLogWageAmount)}`
-                        : "..."}
-                    </strong>
-                  </span>
-                  {evaluateExcelFormula(workLogWageAmount) !== null && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const res = evaluateExcelFormula(workLogWageAmount);
-                        if (res !== null) setWorkLogWageAmount(res.toString());
-                      }}
-                      className="text-[11px] bg-emerald-600 text-white px-2 py-0.5 rounded hover:bg-emerald-700 font-semibold"
-                    >
-                      Apply
-                    </button>
-                  )}
-                </div>
-              )}
+                  }
+                }}
+                required
+              />
             </div>
           </div>
-
-          {/* Excel Wage Calculator Model Card */}
-          {isWageCalcOpen && (
-            <div className="rounded-xl border-2 border-amber-400 bg-amber-50/80 p-3.5 space-y-3 shadow-md animate-in fade-in-50 duration-150">
-              <div className="flex items-center justify-between border-b border-amber-200 pb-2">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-950">
-                  <Calculator className="h-4 w-4 text-amber-600" />
-                  <span>Excel Wage Calculator</span>
-                  <span className="text-[10px] font-mono font-semibold text-amber-800 bg-amber-100 px-1.5 py-0.5 rounded border border-amber-300">
-                    Salary ÷ Shift × Hours
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsWageCalcOpen(false)}
-                  className="text-slate-400 hover:text-slate-700 font-bold p-1 rounded hover:bg-amber-100 text-xs leading-none"
-                  title="Close calculator"
-                >
-                  ✕
-                </button>
-              </div>
-
-              {/* 3 Formula inputs: Base Salary, Shift Hours, Hours Worked */}
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Base Salary (₹) *
-                  </label>
-                  <Input
-                    type="number"
-                    step="any"
-                    value={calcBaseSalary}
-                    onChange={(e) => setCalcBaseSalary(e.target.value)}
-                    placeholder="1000"
-                    className="h-8 text-xs bg-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Shift Hours *
-                  </label>
-                  <Input
-                    type="number"
-                    step="any"
-                    value={calcShiftHours}
-                    onChange={(e) => setCalcShiftHours(e.target.value)}
-                    placeholder="8"
-                    className="h-8 text-xs bg-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">
-                    Hours Worked *
-                  </label>
-                  <Input
-                    type="number"
-                    step="any"
-                    value={calcHoursWorked}
-                    onChange={(e) => setCalcHoursWorked(e.target.value)}
-                    placeholder="4"
-                    className="h-8 text-xs bg-white font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* Quick Hours Presets */}
-              <div className="flex items-center gap-1.5 flex-wrap pt-0.5">
-                <span className="text-[10px] uppercase font-bold text-slate-500 tracking-wider">Quick Hours:</span>
-                {[
-                  { label: "Half Day (4h)", hours: "4" },
-                  { label: "Full Day (8h)", hours: "8" },
-                  { label: "3/4 Day (6h)", hours: "6" },
-                  { label: "Quarter (2h)", hours: "2" },
-                  { label: "OT (10h)", hours: "10" },
-                ].map((preset) => (
-                  <button
-                    key={preset.label}
-                    type="button"
-                    onClick={() => {
-                      setCalcHoursWorked(preset.hours);
-                      if (!calcShiftHours) setCalcShiftHours("8");
-                    }}
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium border transition-colors ${
-                      calcHoursWorked === preset.hours
-                        ? "bg-amber-600 text-white border-amber-600 shadow-xs"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-amber-100 hover:border-amber-300"
-                    }`}
-                  >
-                    {preset.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Live Excel Formula Banner */}
-              <div className="bg-white rounded-lg p-2.5 border border-amber-300 shadow-xs flex items-center justify-between gap-3">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="text-[11px] font-mono text-slate-600 font-semibold flex items-center gap-1">
-                    <span className="text-amber-800 font-bold bg-amber-100 px-1 rounded text-[10px]">=</span>
-                    <span>
-                      {calcBaseSalary || 0} / {calcShiftHours || 8} * {calcHoursWorked || 0}
-                    </span>
-                  </div>
-                  <div className="text-xs font-bold text-slate-800 truncate">
-                    ₹{calcBaseSalary || 0} ÷ {calcShiftHours || 8}h × {calcHoursWorked || 0}h ={" "}
-                    <span className="text-emerald-700 font-extrabold text-sm">
-                      ₹{calculatedShiftWage.toFixed(2)}
-                    </span>
-                  </div>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => {
-                    setWorkLogWageAmount(calculatedShiftWage.toString());
-                    if (!workLogNotes) {
-                      const noteText =
-                        calcHoursWorked === "4"
-                          ? "Half Day (4 hrs)"
-                          : calcHoursWorked === "8"
-                          ? "Full Day (8 hrs)"
-                          : `${calcHoursWorked} hrs work (${calcBaseSalary}/${calcShiftHours}h)`;
-                      setWorkLogNotes(noteText);
-                    }
-                    setIsWageCalcOpen(false);
-                  }}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold h-8 text-xs px-3 shrink-0 shadow-xs"
-                >
-                  Apply ₹{calculatedShiftWage.toFixed(2)}
-                </Button>
-              </div>
-            </div>
-          )}
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
