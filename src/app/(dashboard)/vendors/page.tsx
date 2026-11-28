@@ -23,7 +23,7 @@ import {
   AlertTriangle,
   Printer,
 } from "lucide-react";
-import { Vendor, VendorPurchase } from "@/lib/types";
+import { Vendor, VendorPurchase, VendorPayment, PaymentMode } from "@/lib/types";
 import { useConstruction } from "@/lib/store";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -49,6 +49,8 @@ export default function VendorsPage() {
     deleteVendor,
     updateVendorPurchase,
     deleteVendorPurchase,
+    updateVendorPayment,
+    deleteVendorPayment,
   } = useConstruction();
 
   const [selectedVendorId, setSelectedVendorId] = useState<string>("");
@@ -93,6 +95,49 @@ export default function VendorsPage() {
     if (!deletingPurchase) return;
     deleteVendorPurchase(deletingPurchase.id);
     setDeletingPurchase(null);
+  };
+
+  // Edit & Delete Vendor Payment State
+  const [editingPayment, setEditingPayment] = useState<VendorPayment | null>(null);
+  const [editPaymentDate, setEditPaymentDate] = useState("");
+  const [editPaymentSiteId, setEditPaymentSiteId] = useState("");
+  const [editPaymentAmount, setEditPaymentAmount] = useState("");
+  const [editPaymentMode, setEditPaymentMode] = useState<PaymentMode>("CASH");
+  const [editPaymentVoucherNo, setEditPaymentVoucherNo] = useState("");
+  const [editPaymentNotes, setEditPaymentNotes] = useState("");
+  const [deletingPayment, setDeletingPayment] = useState<VendorPayment | null>(null);
+
+  const openEditPaymentModal = (pm: VendorPayment) => {
+    setEditingPayment(pm);
+    setEditPaymentDate(pm.paymentDate ? pm.paymentDate.split("T")[0] : "");
+    setEditPaymentSiteId(pm.siteId || "");
+    setEditPaymentAmount(pm.amount ? pm.amount.toString() : "");
+    setEditPaymentMode(pm.paymentMode || "CASH");
+    setEditPaymentVoucherNo(pm.voucherNo || "");
+    setEditPaymentNotes(pm.notes || "");
+  };
+
+  const handleUpdatePayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingPayment) return;
+    const amountVal = parseFloat(editPaymentAmount);
+    if (isNaN(amountVal) || amountVal <= 0) return;
+
+    updateVendorPayment(editingPayment.id, {
+      siteId: editPaymentSiteId || undefined,
+      paymentDate: editPaymentDate ? new Date(editPaymentDate).toISOString() : editingPayment.paymentDate,
+      amount: amountVal,
+      paymentMode: editPaymentMode,
+      voucherNo: editPaymentVoucherNo.trim(),
+      notes: editPaymentNotes.trim(),
+    });
+    setEditingPayment(null);
+  };
+
+  const handleExecuteDeletePayment = () => {
+    if (!deletingPayment) return;
+    deleteVendorPayment(deletingPayment.id);
+    setDeletingPayment(null);
   };
 
   useEffect(() => {
@@ -1072,6 +1117,116 @@ export default function VendorsPage() {
                 )}
               </div>
 
+              {/* ── On-Screen Vendor Payment & Settlement History ── */}
+              <div className="print:hidden space-y-3 pt-4 border-t border-slate-200">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 font-mono">
+                      Vendor Payment Disbursements &amp; Settlements
+                    </h3>
+                    <span className="text-[11px] font-mono font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200">
+                      {filteredPayments.length} {filteredPayments.length === 1 ? "Payment" : "Payments"} (Total: {formatCurrency(vendorStats.totalPaid)})
+                    </span>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="h-7 text-xs border-emerald-300 text-emerald-800 hover:bg-emerald-50 cursor-pointer font-bold"
+                    onClick={() => {
+                      setActionTargetVendorId(currentVendor.id);
+                      setOpenVendorPay(true);
+                    }}
+                  >
+                    <Plus className="h-3 w-3 mr-1" />
+                    Pay Vendor
+                  </Button>
+                </div>
+
+                {filteredPayments.length === 0 ? (
+                  <div className="p-6 rounded-xl border border-dashed border-slate-200 text-center space-y-2">
+                    <p className="text-xs text-slate-400 italic">
+                      No payment disbursements logged for {currentVendor.name} yet.
+                    </p>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setActionTargetVendorId(currentVendor.id);
+                        setOpenVendorPay(true);
+                      }}
+                      className="text-xs text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+                    >
+                      + Record First Payment
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+                    <table className="w-full text-left text-xs">
+                      <thead className="bg-slate-50 text-[10px] uppercase font-mono text-slate-600 border-b border-slate-200">
+                        <tr>
+                          <th className="py-2.5 px-3 font-semibold">Payment Date</th>
+                          <th className="py-2.5 px-3 font-semibold">Site Allocation / Purpose</th>
+                          <th className="py-2.5 px-3 font-semibold">Mode</th>
+                          <th className="py-2.5 px-3 font-semibold">Voucher / Ref #</th>
+                          <th className="py-2.5 px-3 font-semibold">Notes</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Amount Paid (₹)</th>
+                          <th className="py-2.5 px-3 font-semibold text-right">Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {filteredPayments.map((pm) => {
+                          const site = sites.find((s) => s.id === pm.siteId);
+                          return (
+                            <tr key={pm.id} className="hover:bg-slate-50/70 transition-colors">
+                              <td className="py-2.5 px-3 font-mono whitespace-nowrap text-slate-700">
+                                {formatDate(pm.paymentDate)}
+                              </td>
+                              <td className="py-2.5 px-3 font-semibold text-slate-900">
+                                {site ? `${site.name} (${site.clientName})` : <span className="text-slate-400 italic font-normal">General Settlement</span>}
+                              </td>
+                              <td className="py-2.5 px-3">
+                                <Badge variant="outline" className="text-[10px] font-mono bg-slate-50">
+                                  {pm.paymentMode || "CASH"}
+                                </Badge>
+                              </td>
+                              <td className="py-2.5 px-3 font-mono text-slate-600 text-xs">
+                                {pm.voucherNo ? `#${pm.voucherNo}` : "—"}
+                              </td>
+                              <td className="py-2.5 px-3 text-slate-500 text-xs max-w-xs truncate">
+                                {pm.notes || "—"}
+                              </td>
+                              <td className="py-2.5 px-3 text-right font-mono font-bold text-emerald-600">
+                                {formatCurrency(pm.amount)}
+                              </td>
+                              <td className="py-2.5 px-3 text-right">
+                                <div className="flex items-center justify-end gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => openEditPaymentModal(pm)}
+                                    className="p-1 text-slate-400 hover:text-amber-600 rounded hover:bg-amber-50 transition-colors cursor-pointer"
+                                    title="Edit Payment"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeletingPayment(pm)}
+                                    className="p-1 text-slate-400 hover:text-rose-600 rounded hover:bg-rose-50 transition-colors cursor-pointer"
+                                    title="Delete Payment"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+              </div>
+
               {/* Print Record Count Header Only */}
               <div className="hidden print:flex items-center justify-between py-1 font-mono text-xs font-bold text-slate-800">
                 <span>Total Material Bills: {filteredPurchases.length}</span>
@@ -1083,78 +1238,148 @@ export default function VendorsPage() {
               </div>
 
               {/* ── Print-Only Table (Full Unpaginated Material Statement with ALL Data) ── */}
-              <div className="hidden print:block">
-                <table className="w-full text-left text-xs border border-slate-300">
-                  <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
-                    <tr>
-                      <th className="py-2 px-3 font-bold">Date</th>
-                      <th className="py-2 px-3 font-bold">Site Project</th>
-                      <th className="py-2 px-3 font-bold">Client Name</th>
-                      <th className="py-2 px-3 font-bold">Voucher / Ref #</th>
-                      <th className="py-2 px-3 text-right font-bold">Bill Amount (₹)</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-200">
-                    {filteredPurchases.length === 0 ? (
+              <div className="hidden print:block space-y-6">
+                <div>
+                  <table className="w-full text-left text-xs border border-slate-300">
+                    <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
                       <tr>
-                        <td colSpan={5} className="py-6 text-center text-slate-400 italic">
-                          No material purchases recorded for this vendor.
-                        </td>
+                        <th className="py-2 px-3 font-bold">Date</th>
+                        <th className="py-2 px-3 font-bold">Site Project</th>
+                        <th className="py-2 px-3 font-bold">Client Name</th>
+                        <th className="py-2 px-3 font-bold">Voucher / Ref #</th>
+                        <th className="py-2 px-3 text-right font-bold">Bill Amount (₹)</th>
                       </tr>
-                    ) : (
-                      <>
-                        {filteredPurchases.map((p) => {
-                          const site = sites.find((s) => s.id === p.siteId);
-                          return (
-                            <tr key={`print-${p.id}`} className="break-inside-avoid text-slate-900 border-b border-slate-200">
-                              <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
-                                {formatDate(p.purchaseDate)}
-                              </td>
-                              <td className="py-2 px-3 font-bold text-slate-900">
-                                {site?.name || "General / Head Office"}
-                              </td>
-                              <td className="py-2 px-3 text-slate-700">
-                                {site?.clientName || "—"}
-                              </td>
-                              <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
-                                {p.voucherNo ? `#${p.voucherNo}` : "—"}
-                              </td>
-                              <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-slate-900">
-                                {formatCurrency(p.amount)}
-                              </td>
-                            </tr>
-                          );
-                        })}
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filteredPurchases.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-6 text-center text-slate-400 italic">
+                            No material purchases recorded for this vendor.
+                          </td>
+                        </tr>
+                      ) : (
+                        <>
+                          {filteredPurchases.map((p) => {
+                            const site = sites.find((s) => s.id === p.siteId);
+                            return (
+                              <tr key={`print-${p.id}`} className="break-inside-avoid text-slate-900 border-b border-slate-200">
+                                <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                                  {formatDate(p.purchaseDate)}
+                                </td>
+                                <td className="py-2 px-3 font-bold text-slate-900">
+                                  {site?.name || "General / Head Office"}
+                                </td>
+                                <td className="py-2 px-3 text-slate-700">
+                                  {site?.clientName || "—"}
+                                </td>
+                                <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
+                                  {p.voucherNo ? `#${p.voucherNo}` : "—"}
+                                </td>
+                                <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-slate-900">
+                                  {formatCurrency(p.amount)}
+                                </td>
+                              </tr>
+                            );
+                          })}
 
-                        {/* Summary Totals: Last Page Only */}
-                        <tr className="bg-slate-50 border-t-2 border-slate-400 font-mono text-xs break-inside-avoid">
-                          <td colSpan={4} className="py-2 px-3 text-right font-semibold text-slate-700">
-                            Total Material Billed:
-                          </td>
-                          <td className="py-2 px-3 text-right font-bold text-slate-900">
-                            {formatCurrency(vendorStats.totalPurchased)}
+                          {/* Subtotal of Material Bills */}
+                          <tr className="bg-slate-50 border-t-2 border-slate-400 font-mono text-xs break-inside-avoid">
+                            <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-800">
+                              Total Material Billed:
+                            </td>
+                            <td className="py-2 px-3 text-right font-black text-slate-900">
+                              {formatCurrency(vendorStats.totalPurchased)}
+                            </td>
+                          </tr>
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* ── Print-Only Vendor Payment Disbursements Table ── */}
+                <div className="break-inside-avoid">
+                  <div className="flex items-center justify-between py-1 font-mono text-xs font-bold text-slate-800 mb-1 border-t-2 border-slate-300 pt-3">
+                    <span>Vendor Payment Disbursements &amp; Settlements ({filteredPayments.length} Record{filteredPayments.length === 1 ? "" : "s"})</span>
+                    <span className="text-[11px] text-emerald-700 font-bold">
+                      Total Disbursed: {formatCurrency(vendorStats.totalPaid)}
+                    </span>
+                  </div>
+
+                  <table className="w-full text-left text-xs border border-slate-300">
+                    <thead className="bg-slate-100 text-[10px] uppercase font-mono text-slate-900 border-b-2 border-slate-400">
+                      <tr>
+                        <th className="py-2 px-3 font-bold">Payment Date</th>
+                        <th className="py-2 px-3 font-bold">Site Allocation / Ref</th>
+                        <th className="py-2 px-3 font-bold">Payment Mode</th>
+                        <th className="py-2 px-3 font-bold">Voucher / Cheque #</th>
+                        <th className="py-2 px-3 text-right font-bold">Amount Paid (₹)</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {filteredPayments.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="py-4 text-center text-slate-400 italic">
+                            No payment disbursements recorded for this vendor.
                           </td>
                         </tr>
-                        <tr className="bg-slate-50 border-t border-slate-200 font-mono text-xs break-inside-avoid">
-                          <td colSpan={4} className="py-2 px-3 text-right font-semibold text-slate-700">
-                            Total Payments Disbursed:
-                          </td>
-                          <td className="py-2 px-3 text-right font-bold text-emerald-700">
-                            {formatCurrency(vendorStats.totalPaid)}
-                          </td>
-                        </tr>
-                        <tr className="bg-slate-100 font-bold border-t border-slate-300 font-mono text-xs break-inside-avoid">
-                          <td colSpan={4} className="py-2 px-3 text-right font-bold text-slate-900">
-                            Remaining Balance Owed:
-                          </td>
-                          <td className={`py-2 px-3 text-right font-black ${vendorStats.outstandingBalance > 0 ? "text-rose-700" : "text-emerald-700"}`}>
-                            {formatCurrency(vendorStats.outstandingBalance)}
-                          </td>
-                        </tr>
-                      </>
-                    )}
-                  </tbody>
-                </table>
+                      ) : (
+                        <>
+                          {filteredPayments.map((pm) => {
+                            const site = sites.find((s) => s.id === pm.siteId);
+                            return (
+                              <tr key={`print-pay-${pm.id}`} className="break-inside-avoid text-slate-900 border-b border-slate-200">
+                                <td className="py-2 px-3 font-mono whitespace-nowrap text-xs">
+                                  {formatDate(pm.paymentDate)}
+                                </td>
+                                <td className="py-2 px-3 font-semibold text-slate-900">
+                                  {site ? `${site.name} (${site.clientName})` : "General Vendor Settlement"}
+                                </td>
+                                <td className="py-2 px-3 text-slate-700 font-mono text-[11px]">
+                                  {pm.paymentMode || "CASH"}
+                                </td>
+                                <td className="py-2 px-3 font-mono font-semibold whitespace-nowrap text-slate-800">
+                                  {pm.voucherNo ? `#${pm.voucherNo}` : "—"}
+                                </td>
+                                <td className="py-2 px-3 text-right whitespace-nowrap font-mono font-bold text-xs text-emerald-700">
+                                  {formatCurrency(pm.amount)}
+                                </td>
+                              </tr>
+                            );
+                          })}
+
+                          {/* Subtotal of Payments */}
+                          <tr className="bg-slate-50 border-t-2 border-slate-400 font-mono text-xs break-inside-avoid">
+                            <td colSpan={4} className="py-2 px-3 text-right font-bold text-emerald-800">
+                              Total Payments Disbursed:
+                            </td>
+                            <td className="py-2 px-3 text-right font-black text-emerald-700">
+                              {formatCurrency(vendorStats.totalPaid)}
+                            </td>
+                          </tr>
+                        </>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                {/* Combined Statement Summary */}
+                <div className="border-2 border-slate-400 bg-slate-50 p-3.5 rounded-lg font-mono text-xs break-inside-avoid space-y-1.5">
+                  <div className="flex justify-between py-0.5 text-slate-700">
+                    <span className="font-semibold">Total Material Billed (+):</span>
+                    <span className="font-bold text-slate-900">{formatCurrency(vendorStats.totalPurchased)}</span>
+                  </div>
+                  <div className="flex justify-between py-0.5 text-emerald-800">
+                    <span className="font-semibold">Total Payments Disbursed (-):</span>
+                    <span className="font-bold text-emerald-700">-{formatCurrency(vendorStats.totalPaid)}</span>
+                  </div>
+                  <div className="flex justify-between pt-1.5 border-t border-slate-300 text-slate-900 font-black text-sm">
+                    <span>Remaining Balance Owed:</span>
+                    <span className={vendorStats.outstandingBalance > 0 ? "text-rose-700" : "text-emerald-700"}>
+                      {formatCurrency(vendorStats.outstandingBalance)}
+                    </span>
+                  </div>
+                </div>
               </div>
             </CardContent>
           </Card>
@@ -1542,6 +1767,147 @@ export default function VendorsPage() {
             <Button
               type="button"
               onClick={handleExecuteDeletePurchase}
+              className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
+              Confirm Delete
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Edit Payment Modal */}
+      <Modal
+        isOpen={!!editingPayment}
+        onClose={() => setEditingPayment(null)}
+        title="Edit Vendor Payment Disbursement"
+        description="Update payment date, amount, mode or allocated site."
+      >
+        <form onSubmit={handleUpdatePayment} className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Date *</label>
+              <Input
+                type="date"
+                value={editPaymentDate}
+                onChange={(e) => setEditPaymentDate(e.target.value)}
+                required
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Amount Paid (₹) *</label>
+              <Input
+                type="number"
+                step="any"
+                min="0.01"
+                placeholder="e.g. 25000"
+                value={editPaymentAmount}
+                onChange={(e) => setEditPaymentAmount(e.target.value)}
+                required
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Site Allocation (Optional)</label>
+              <select
+                value={editPaymentSiteId}
+                onChange={(e) => setEditPaymentSiteId(e.target.value)}
+                className="w-full text-xs rounded-md border border-slate-300 p-2 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="">General Vendor Payment (No Site)</option>
+                {sites.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name} ({s.clientName})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">Payment Mode *</label>
+              <select
+                value={editPaymentMode}
+                onChange={(e) => setEditPaymentMode(e.target.value as PaymentMode)}
+                className="w-full text-xs rounded-md border border-slate-300 p-2 bg-white text-slate-900 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              >
+                <option value="CASH">Cash</option>
+                <option value="BANK_TRANSFER">Bank Transfer (NEFT/RTGS)</option>
+                <option value="UPI">UPI</option>
+                <option value="CHEQUE">Cheque</option>
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Voucher / Cheque No.</label>
+            <Input
+              placeholder="e.g. PV-102"
+              value={editPaymentVoucherNo}
+              onChange={(e) => setEditPaymentVoucherNo(e.target.value)}
+            />
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">Notes</label>
+            <Input
+              placeholder="e.g. Part payment for steel delivery"
+              value={editPaymentNotes}
+              onChange={(e) => setEditPaymentNotes(e.target.value)}
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button type="button" variant="outline" onClick={() => setEditingPayment(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" className="bg-amber-600 hover:bg-amber-700 text-white font-bold">
+              Save Changes
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      {/* Delete Payment Modal */}
+      <Modal
+        isOpen={!!deletingPayment}
+        onClose={() => setDeletingPayment(null)}
+        title="Delete Vendor Payment Record"
+        description="Are you sure you want to permanently delete this payment settlement?"
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl bg-rose-50 border border-rose-200 p-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-sm font-bold text-rose-900">
+                  Delete Payment: {deletingPayment && formatCurrency(deletingPayment.amount)}
+                </h4>
+                <p className="text-xs text-rose-700">
+                  Date: <strong>{deletingPayment && formatDate(deletingPayment.paymentDate)}</strong>
+                  {deletingPayment?.voucherNo && ` • Voucher #${deletingPayment.voucherNo}`}
+                  {deletingPayment?.paymentMode && ` • Paid via ${deletingPayment.paymentMode}`}
+                </p>
+                <p className="text-xs text-rose-700">
+                  Site: <strong>{sites.find((s) => s.id === deletingPayment?.siteId)?.name || "General Settlement"}</strong>
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <p className="text-xs text-slate-500">
+            This will permanently remove this disbursement record and restore the vendor&apos;s outstanding balance by {deletingPayment && formatCurrency(deletingPayment.amount)}. This action cannot be undone.
+          </p>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button type="button" variant="outline" onClick={() => setDeletingPayment(null)}>
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              onClick={handleExecuteDeletePayment}
               className="bg-rose-600 hover:bg-rose-700 text-white font-bold"
             >
               <Trash2 className="w-3.5 h-3.5 mr-1.5" />

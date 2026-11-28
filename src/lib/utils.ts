@@ -9,10 +9,12 @@ export function formatCurrency(amount: number | string | null | undefined): stri
   if (amount === null || amount === undefined) return "₹0";
   const num = typeof amount === "string" ? parseFloat(amount) : amount;
   if (isNaN(num)) return "₹0";
+  const hasDecimals = num % 1 !== 0;
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
     currency: "INR",
-    maximumFractionDigits: 0,
+    minimumFractionDigits: hasDecimals ? 2 : 0,
+    maximumFractionDigits: 2,
   }).format(num);
 }
 

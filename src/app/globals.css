@@ -82,6 +82,17 @@ body {
   background: #475569;
 }
 
+/* ── Number Input Spin Buttons & Scroll Removal ────────────────────────── */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+}
+
 /* ── Global Print Optimization ─────────────────────────────────────────── */
 @media print {
   /* Hide application shell navigation, headers, footers, and interactive UI chrome */
